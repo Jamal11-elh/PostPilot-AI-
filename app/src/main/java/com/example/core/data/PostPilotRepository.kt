@@ -814,6 +814,48 @@ class PostPilotRepository(
         }
     }
 
+    suspend fun deleteAllUserOwnedData(targetUid: String): Result<Unit> {
+        var path = "users/$targetUid"
+        return try {
+            val uid = requireUserId()
+            require(uid == targetUid) { "Authenticated user mismatch." }
+
+            val userRef = userDoc(uid)
+            val deletableCollections = listOf(
+                "businesses",
+                "brandProfiles",
+                "generatedContent",
+                "campaigns",
+                "calendarPosts",
+                "subscriptions"
+            )
+            // usageRecords stays non-writable and non-deletable by clients per security rules;
+            // it must be removed server-side via Admin SDK / Cloud Function.
+            val refsToDelete = mutableListOf<com.google.firebase.firestore.DocumentReference>()
+            for (collectionName in deletableCollections) {
+                path = "users/$uid/$collectionName"
+                val snapshot = userRef.collection(collectionName).get().await()
+                snapshot.documents.forEach { doc ->
+                    refsToDelete.add(doc.reference)
+                }
+            }
+            refsToDelete.add(userRef)
+
+            path = "users/$uid"
+            refsToDelete.chunked(MAX_DELETE_BATCH_OPS).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { ref -> batch.delete(ref) }
+                batch.commit().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
     private fun logFlowError(
         error: Throwable,
         uid: String,
@@ -844,6 +886,7 @@ class PostPilotRepository(
             .take(maxCount)
 
     companion object {
+        private const val MAX_DELETE_BATCH_OPS = 400
         private val VALID_ID_REGEX = Regex("^[a-zA-Z0-9_\\-]+$")
         private val ALLOWED_PLATFORMS = setOf("instagram", "facebook", "tiktok", "linkedin", "x", "pinterest")
         private val ALLOWED_CONTENT_STATUSES = setOf("draft", "ready", "planned")

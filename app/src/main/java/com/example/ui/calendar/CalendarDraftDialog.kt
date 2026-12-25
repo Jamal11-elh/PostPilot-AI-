@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.core.localization.LocalAppStrings
 import com.example.core.localization.LocalStudioStrings
 import com.example.core.model.CalendarDateUtils
 import com.example.core.model.CalendarPostInput
@@ -61,6 +62,7 @@ fun CalendarDraftDialog(
     onUpdate: ((postId: String, title: String, caption: String, platform: SocialPlatform, plannedDate: String, status: ContentStatus) -> Unit)? = null
 ) {
     val s = LocalStudioStrings.current
+    val appStrings = LocalAppStrings.current
     val colors = PostPilotTheme.colors
     val isEditing = existingDraft != null
 
@@ -117,7 +119,7 @@ fun CalendarDraftDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = if (isEditing) "Edit Planned Draft" else s.calendarNewDraft,
+                    text = if (isEditing) s.editPlannedDraftTitle else s.calendarNewDraft,
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.textPrimary,
                     fontWeight = FontWeight.SemiBold
@@ -134,8 +136,8 @@ fun CalendarDraftDialog(
                         title = it
                         errorText = null
                     },
-                    label = "Draft title *",
-                    placeholder = "e.g., Launch teaser reel",
+                    label = s.draftTitleLabel,
+                    placeholder = s.draftTitlePlaceholder,
                     testTag = "calendar_draft_title_input"
                 )
 
@@ -145,7 +147,7 @@ fun CalendarDraftDialog(
                         plannedDate = it
                         errorText = null
                     },
-                    label = "Planned date (YYYY-MM-DD) *",
+                    label = s.plannedDateLabel,
                     placeholder = CalendarDateUtils.todayIso(),
                     testTag = "calendar_draft_date_input"
                 )
@@ -194,8 +196,8 @@ fun CalendarDraftDialog(
                 StudioTextField(
                     value = caption,
                     onValueChange = { caption = it },
-                    label = "Caption notes",
-                    placeholder = "Paste or refine your draft caption...",
+                    label = s.captionNotesLabel,
+                    placeholder = s.captionNotesPlaceholder,
                     singleLine = false,
                     minLines = 3,
                     maxLines = 6,
@@ -223,17 +225,17 @@ fun CalendarDraftDialog(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Cancel")
+                        Text(appStrings.cancel)
                     }
                     GradientPrimaryButton(
-                        text = if (isEditing) "Save" else "Schedule",
+                        text = if (isEditing) appStrings.save else s.addToCalendar,
                         isLoading = isBusy,
                         enabled = !isBusy,
                         onClick = {
                             when {
-                                title.isBlank() -> errorText = "Please enter a draft title."
+                                title.isBlank() -> errorText = s.errDraftTitleRequired
                                 !CalendarDateUtils.isValidIsoDate(plannedDate) ->
-                                    errorText = "Enter a valid date in YYYY-MM-DD format."
+                                    errorText = appStrings.errInvalidDate
                                 isEditing && existingDraft != null && onUpdate != null -> {
                                     onUpdate(
                                         existingDraft.id,

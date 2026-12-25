@@ -6,6 +6,8 @@ import com.example.core.billing.BillingProvider
 import com.example.core.billing.DevPreviewBillingProvider
 import com.example.core.data.PostPilotRepository
 import com.example.core.localization.AppLocale
+import com.example.core.localization.AppStrings
+import com.example.core.localization.englishStrings
 import com.example.core.model.BrandProfile
 import com.example.core.model.BrandProfileInput
 import com.example.core.model.CalendarDateUtils
@@ -39,8 +41,15 @@ class PostPilotViewModel(
     private val email: String?,
     private val initialLocale: AppLocale,
     private val repository: PostPilotRepository,
-    val billingProvider: BillingProvider = DevPreviewBillingProvider()
+    val billingProvider: BillingProvider = DevPreviewBillingProvider(),
+    initialStrings: AppStrings = englishStrings
 ) : ViewModel() {
+
+    private var strings: AppStrings = initialStrings
+
+    fun updateStrings(newStrings: AppStrings) {
+        strings = newStrings
+    }
 
     private val _initError = MutableStateFlow<String?>(null)
     val initError: StateFlow<String?> = _initError.asStateFlow()
@@ -53,7 +62,7 @@ class PostPilotViewModel(
 
     val accountState: StateFlow<UiState<UserAccount?>> = repository.observeUserAccount(uid)
         .map<UserAccount?, UiState<UserAccount?>> { UiState.Success(it) }
-        .catch { error -> emit(unwrapFlowError(error, "Failed to load account")) }
+        .catch { error -> emit(unwrapFlowError(error, strings.errLoadAccount)) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000L),
@@ -62,7 +71,7 @@ class PostPilotViewModel(
 
     val brandsState: StateFlow<UiState<List<BrandProfile>>> = repository.observeBrandProfiles(uid)
         .map<List<BrandProfile>, UiState<List<BrandProfile>>> { UiState.Success(it) }
-        .catch { error -> emit(unwrapFlowError(error, "Failed to load brand profiles")) }
+        .catch { error -> emit(unwrapFlowError(error, strings.errLoadBrands)) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000L),
@@ -100,7 +109,7 @@ class PostPilotViewModel(
     val generatedContentState: StateFlow<UiState<List<GeneratedContentRecord>>> =
         repository.observeGeneratedContent(uid)
             .map<List<GeneratedContentRecord>, UiState<List<GeneratedContentRecord>>> { UiState.Success(it) }
-            .catch { error -> emit(unwrapFlowError(error, "Failed to load saved content")) }
+            .catch { error -> emit(unwrapFlowError(error, strings.errLoadContent)) }
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5000L),
@@ -110,7 +119,7 @@ class PostPilotViewModel(
     val campaignsState: StateFlow<UiState<List<CampaignRecord>>> =
         repository.observeCampaigns(uid)
             .map<List<CampaignRecord>, UiState<List<CampaignRecord>>> { UiState.Success(it) }
-            .catch { error -> emit(unwrapFlowError(error, "Failed to load campaigns")) }
+            .catch { error -> emit(unwrapFlowError(error, strings.errLoadCampaigns)) }
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5000L),
@@ -120,7 +129,7 @@ class PostPilotViewModel(
     val calendarPostsState: StateFlow<UiState<List<CalendarPostRecord>>> =
         repository.observeCalendarPosts(uid)
             .map<List<CalendarPostRecord>, UiState<List<CalendarPostRecord>>> { UiState.Success(it) }
-            .catch { error -> emit(unwrapFlowError(error, "Failed to load calendar drafts")) }
+            .catch { error -> emit(unwrapFlowError(error, strings.errLoadCalendar)) }
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5000L),
@@ -139,7 +148,7 @@ class PostPilotViewModel(
                 email = email,
                 defaultLocale = initialLocale.code
             ).onFailure { error ->
-                _initError.value = error.localizedMessage ?: "Failed to initialize account"
+                _initError.value = error.localizedMessage ?: strings.errInitAccount
             }
         }
     }
@@ -154,9 +163,12 @@ class PostPilotViewModel(
         }
     }
 
+    suspend fun deleteAllUserOwnedData(): Result<Unit> =
+        repository.deleteAllUserOwnedData(uid)
+
     fun updateUserProfile(
         input: UserProfileInput,
-        successMessage: String = "Profile updated.",
+        successMessage: String,
         onSuccess: (String) -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -170,7 +182,7 @@ class PostPilotViewModel(
                 }
                 .onFailure { error ->
                     _isBusy.value = false
-                    _actionMessage.value = error.localizedMessage ?: "Could not update profile"
+                    _actionMessage.value = error.localizedMessage ?: strings.errUpdateProfile
                 }
         }
     }
@@ -186,7 +198,7 @@ class PostPilotViewModel(
                 }
                 .onFailure { error ->
                     _isBusy.value = false
-                    _actionMessage.value = error.localizedMessage ?: "Could not save onboarding"
+                    _actionMessage.value = error.localizedMessage ?: strings.errSaveOnboarding
                 }
         }
     }
@@ -196,7 +208,7 @@ class PostPilotViewModel(
             _isBusy.value = true
             repository.setActiveBrand(brandId)
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: "Could not switch brand"
+                    _actionMessage.value = error.localizedMessage ?: strings.errSwitchBrand
                 }
             _isBusy.value = false
         }
@@ -215,7 +227,7 @@ class PostPilotViewModel(
                 }
                 .onFailure { error ->
                     _isBusy.value = false
-                    _actionMessage.value = error.localizedMessage ?: "Could not create brand profile"
+                    _actionMessage.value = error.localizedMessage ?: strings.errCreateBrand
                 }
         }
     }
@@ -230,7 +242,7 @@ class PostPilotViewModel(
                 }
                 .onFailure { error ->
                     _isBusy.value = false
-                    _actionMessage.value = error.localizedMessage ?: "Could not update brand profile"
+                    _actionMessage.value = error.localizedMessage ?: strings.errUpdateBrand
                 }
         }
     }
@@ -245,7 +257,7 @@ class PostPilotViewModel(
                     }
                 }
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: "Could not delete brand profile"
+                    _actionMessage.value = error.localizedMessage ?: strings.errDeleteBrand
                 }
             _isBusy.value = false
         }
@@ -257,9 +269,9 @@ class PostPilotViewModel(
         viewModelScope.launch {
             _isBusy.value = true
             repository.updateGeneratedContentStatus(contentId, status)
-                .onSuccess { _actionMessage.value = "Status updated to ${status.label}." }
+                .onSuccess { _actionMessage.value = strings.msgStatusUpdatedFmt.format(status.label) }
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: "Could not update status"
+                    _actionMessage.value = error.localizedMessage ?: strings.errUpdateStatus
                 }
             _isBusy.value = false
         }
@@ -288,10 +300,10 @@ class PostPilotViewModel(
                 visualConcept = visualConcept,
                 status = status
             ).onSuccess {
-                _actionMessage.value = "Saved post updated."
+                _actionMessage.value = strings.msgPostUpdated
                 onSuccess()
             }.onFailure { error ->
-                _actionMessage.value = error.localizedMessage ?: "Could not update post"
+                _actionMessage.value = error.localizedMessage ?: strings.errUpdatePost
             }
             _isBusy.value = false
         }
@@ -301,9 +313,9 @@ class PostPilotViewModel(
         viewModelScope.launch {
             _isBusy.value = true
             repository.deleteGeneratedContent(contentId)
-                .onSuccess { _actionMessage.value = "Post deleted from library." }
+                .onSuccess { _actionMessage.value = strings.msgPostDeleted }
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: "Could not delete post"
+                    _actionMessage.value = error.localizedMessage ?: strings.errDeletePost
                 }
             _isBusy.value = false
         }
@@ -313,9 +325,9 @@ class PostPilotViewModel(
         viewModelScope.launch {
             _isBusy.value = true
             repository.deleteCampaign(campaignId)
-                .onSuccess { _actionMessage.value = "Campaign deleted." }
+                .onSuccess { _actionMessage.value = strings.msgCampaignDeleted }
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: "Could not delete campaign"
+                    _actionMessage.value = error.localizedMessage ?: strings.errDeleteCampaign
                 }
             _isBusy.value = false
         }
@@ -329,11 +341,11 @@ class PostPilotViewModel(
                     if (input.linkedContentId != null) {
                         repository.updateGeneratedContentStatus(input.linkedContentId, ContentStatus.PLANNED)
                     }
-                    _actionMessage.value = "Draft scheduled for ${input.plannedDate}."
+                    _actionMessage.value = strings.msgDraftScheduledFmt.format(input.plannedDate)
                     onSuccess()
                 }
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: "Could not schedule draft"
+                    _actionMessage.value = error.localizedMessage ?: strings.errScheduleDraft
                 }
             _isBusy.value = false
         }
@@ -352,11 +364,11 @@ class PostPilotViewModel(
             _isBusy.value = true
             repository.updateCalendarPost(postId, title, caption, platform, plannedDate, status)
                 .onSuccess {
-                    _actionMessage.value = "Calendar draft updated."
+                    _actionMessage.value = strings.msgCalendarUpdated
                     onSuccess()
                 }
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: "Could not update calendar draft"
+                    _actionMessage.value = error.localizedMessage ?: strings.errUpdateCalendar
                 }
             _isBusy.value = false
         }
@@ -366,9 +378,9 @@ class PostPilotViewModel(
         viewModelScope.launch {
             _isBusy.value = true
             repository.deleteCalendarPost(postId)
-                .onSuccess { _actionMessage.value = "Calendar draft deleted." }
+                .onSuccess { _actionMessage.value = strings.msgCalendarDeleted }
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: "Could not delete calendar draft"
+                    _actionMessage.value = error.localizedMessage ?: strings.errDeleteCalendar
                 }
             _isBusy.value = false
         }
@@ -382,31 +394,31 @@ class PostPilotViewModel(
         onSuccess: (Int) -> Unit = {}
     ) {
         if (!CalendarDateUtils.isValidIsoDate(startDateIso)) {
-            _actionMessage.value = "Enter a valid start date in YYYY-MM-DD format."
+            _actionMessage.value = strings.errInvalidDate
             return
         }
         val inputs = ContentLibraryHelper.buildCampaignCalendarInputs(campaign, startDateIso)
         if (inputs.isEmpty()) {
-            _actionMessage.value = "This campaign has no daily plan items to schedule."
+            _actionMessage.value = strings.errCampaignEmptyPlan
             return
         }
         viewModelScope.launch {
             _isBusy.value = true
             repository.createCalendarPostsBatch(inputs)
                 .onSuccess { count ->
-                    _actionMessage.value = "Scheduled $count campaign draft(s) starting $startDateIso."
+                    _actionMessage.value = strings.msgCampaignScheduledFmt.format(count, startDateIso)
                     onSuccess(count)
                 }
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: "Could not schedule campaign"
+                    _actionMessage.value = error.localizedMessage ?: strings.errScheduleCampaign
                 }
             _isBusy.value = false
         }
     }
 
     fun duplicateCalendarPost(draft: CalendarPostRecord, onSuccess: () -> Unit = {}) {
-        val baseTitle = draft.title.trim().ifBlank { "Draft" }
-        val suffix = " (Copy)"
+        val baseTitle = draft.title.trim().ifBlank { strings.draftFallbackTitle }
+        val suffix = strings.copySuffix
         val copyTitle = (baseTitle.take(160 - suffix.length) + suffix)
         val platform = SocialPlatform.fromKey(draft.platform) ?: SocialPlatform.INSTAGRAM
         val safeDate = if (CalendarDateUtils.isValidIsoDate(draft.plannedDate)) {
@@ -427,11 +439,11 @@ class PostPilotViewModel(
             _isBusy.value = true
             repository.createCalendarPost(input)
                 .onSuccess {
-                    _actionMessage.value = "Draft duplicated on $safeDate."
+                    _actionMessage.value = strings.msgDraftDuplicatedFmt.format(safeDate)
                     onSuccess()
                 }
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: "Could not duplicate draft"
+                    _actionMessage.value = error.localizedMessage ?: strings.errDuplicateDraft
                 }
             _isBusy.value = false
         }
@@ -443,7 +455,7 @@ class PostPilotViewModel(
         onSuccess: () -> Unit = {}
     ) {
         if (!CalendarDateUtils.isValidIsoDate(newDateIso)) {
-            _actionMessage.value = "Enter a valid date in YYYY-MM-DD format."
+            _actionMessage.value = strings.errInvalidDate
             return
         }
         val platform = SocialPlatform.fromKey(draft.platform) ?: SocialPlatform.INSTAGRAM
@@ -458,10 +470,10 @@ class PostPilotViewModel(
                 plannedDate = newDateIso.trim(),
                 status = status
             ).onSuccess {
-                _actionMessage.value = "Moved draft to ${newDateIso.trim()}."
+                _actionMessage.value = strings.msgDraftMovedFmt.format(newDateIso.trim())
                 onSuccess()
             }.onFailure { error ->
-                _actionMessage.value = error.localizedMessage ?: "Could not move draft date"
+                _actionMessage.value = error.localizedMessage ?: strings.errMoveDraft
             }
             _isBusy.value = false
         }

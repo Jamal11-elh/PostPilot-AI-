@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.localization.LocalAppStrings
 import com.example.core.localization.LocalStudioStrings
 import com.example.core.model.CalendarDateUtils
 import com.example.core.model.CalendarPostInput
@@ -82,6 +83,7 @@ fun ContentCalendarScreen(
     modifier: Modifier = Modifier
 ) {
     val s = LocalStudioStrings.current
+    val appStrings = LocalAppStrings.current
     val colors = PostPilotTheme.colors
     val today = remember { CalendarDateUtils.todayIso() }
     val initialYm = remember { CalendarDateUtils.currentYearMonth() }
@@ -140,7 +142,7 @@ fun ContentCalendarScreen(
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         StatusBadge(
-                            label = "${posts.size} drafts",
+                            label = String.format(s.draftsCountFmt, posts.size),
                             containerColor = colors.goldSoft,
                             contentColor = colors.gold
                         )
@@ -267,7 +269,7 @@ fun ContentCalendarScreen(
                         is UiState.Loading -> {
                             GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
                                 Text(
-                                    text = "Loading drafts...",
+                                    text = s.loadingDrafts,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -376,8 +378,8 @@ fun ContentCalendarScreen(
         AlertDialog(
             onDismissRequest = { deletingDraft = null },
             containerColor = colors.surface,
-            title = { Text("Delete planned draft?", color = colors.textPrimary) },
-            text = { Text("\"${toDelete.title}\" will be removed from your calendar.", color = colors.textSecondary) },
+            title = { Text(s.deleteDraftTitle, color = colors.textPrimary) },
+            text = { Text(String.format(s.deleteDraftBodyFmt, toDelete.title), color = colors.textSecondary) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -385,12 +387,12 @@ fun ContentCalendarScreen(
                         deletingDraft = null
                     }
                 ) {
-                    Text("Delete", color = colors.error)
+                    Text(appStrings.delete, color = colors.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deletingDraft = null }) {
-                    Text("Cancel", color = colors.textSecondary)
+                    Text(appStrings.cancel, color = colors.textSecondary)
                 }
             }
         )
@@ -408,6 +410,7 @@ private fun MonthGridCard(
     onNextMonth: () -> Unit,
     onSelectDate: (String) -> Unit
 ) {
+    val s = LocalStudioStrings.current
     val colors = PostPilotTheme.colors
     val daysCount = CalendarDateUtils.daysInMonth(year, month)
     val startOffset = CalendarDateUtils.firstDayOffsetMondayBased(year, month)
@@ -429,7 +432,7 @@ private fun MonthGridCard(
                 IconButton(onClick = onPrevMonth, modifier = Modifier.testTag("calendar_prev_month")) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                        contentDescription = "Previous month",
+                        contentDescription = s.prevMonthDesc,
                         tint = colors.primary
                     )
                 }
@@ -442,7 +445,7 @@ private fun MonthGridCard(
                 IconButton(onClick = onNextMonth, modifier = Modifier.testTag("calendar_next_month")) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = "Next month",
+                        contentDescription = s.nextMonthDesc,
                         tint = colors.primary
                     )
                 }
@@ -694,7 +697,7 @@ private fun CalendarDraftCard(
                     IconButton(onClick = onEdit) {
                         Icon(
                             imageVector = Icons.Rounded.Edit,
-                            contentDescription = "Edit draft",
+                            contentDescription = s.editDraftDesc,
                             tint = colors.primary,
                             modifier = Modifier.size(18.dp)
                         )
@@ -702,7 +705,7 @@ private fun CalendarDraftCard(
                     IconButton(onClick = onDelete) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Delete draft",
+                            contentDescription = s.deleteDraftDesc,
                             tint = colors.error,
                             modifier = Modifier.size(18.dp)
                         )

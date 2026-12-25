@@ -4,6 +4,10 @@ package com.example.core.config
  * Centralized, configurable Gemini model identifiers for Firebase AI Logic.
  * Update model names or thinking levels here without modifying feature screens or ViewModels.
  *
+ * Verified supported Firebase AI Logic models:
+ * - Primary: gemini-4-hydrogen (ThinkingLevel.LOW — MINIMAL is unsupported on Gemini 4 Hydrogen)
+ * - Fallback: gemini-3.5-flash-lite (ThinkingLevel.MINIMAL)
+ *
  * Production note: When trusted Cloud Functions are deployed (see docs/BACKEND_CLOUD_FUNCTIONS_CONTRACT.md),
  * move authoritative model selection to Remote Config / backend environment variables.
  */

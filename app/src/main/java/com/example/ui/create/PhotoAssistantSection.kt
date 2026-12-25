@@ -165,7 +165,7 @@ fun PhotoAssistantSection(
                     ) {
                         AsyncImage(
                             model = uri,
-                            contentDescription = "Selected unaltered product photo",
+                            contentDescription = s.photoContentDesc,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -237,7 +237,7 @@ fun PhotoAssistantSection(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Analyzed in memory via Firebase AI Logic. Local-only preview; Firebase Storage sync planned for web.",
+                                text = s.photoPreviewNote,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textSecondary
                             )
@@ -258,7 +258,7 @@ fun PhotoAssistantSection(
                     value = contextNote,
                     onValueChange = { contextNote = it },
                     label = s.contextNoteLabel,
-                    placeholder = "e.g., Highlight giftability or tabletop mood",
+                    placeholder = s.photoContextPlaceholder,
                     singleLine = false,
                     minLines = 2,
                     testTag = "photo_context_input"
@@ -285,8 +285,8 @@ fun PhotoAssistantSection(
         when (photoState) {
             is UiState.Loading -> {
                 StudioGeneratingCard(
-                    title = "Inspecting visible product details",
-                    subtitle = "Running multimodal Gemini analysis without altering your image..."
+                    title = s.photoLoadingTitle,
+                    subtitle = s.photoLoadingSubtitle
                 )
             }
             is UiState.Error -> {
@@ -304,88 +304,88 @@ fun PhotoAssistantSection(
                 val result = photoState.data
                 if (result != null) {
                     StudioBulletOutputCard(
-                        title = "Visible Characteristics",
+                        title = s.visibleTraitsLabel,
                         items = result.visibleCharacteristics,
                         icon = Icons.Rounded.Visibility,
                         accent = colors.success,
                         accentContainer = colors.successSoft,
                         onCopyAll = {
                             clipboard.setText(AnnotatedString(result.visibleCharacteristics.joinToString("\n• ", prefix = "• ")))
-                            onCopyToast("Visible characteristics copied.")
+                            onCopyToast(s.copiedFmt.format(s.visibleTraitsLabel))
                         }
                     )
 
                     StudioBulletOutputCard(
-                        title = "Product Descriptions",
+                        title = s.descriptionsLabel,
                         items = result.productDescriptions,
                         icon = Icons.Rounded.Description,
                         accent = colors.gold,
                         accentContainer = colors.goldSoft,
                         onCopyAll = {
                             clipboard.setText(AnnotatedString(result.productDescriptions.joinToString("\n\n")))
-                            onCopyToast("Product descriptions copied.")
+                            onCopyToast(s.copiedFmt.format(s.descriptionsLabel))
                         }
                     )
 
                     StudioBulletOutputCard(
-                        title = "Advertising Concepts",
+                        title = s.adConceptsLabel,
                         items = result.advertisingConcepts,
                         icon = Icons.Rounded.Campaign,
                         accent = colors.primary,
                         accentContainer = colors.primarySoft,
                         onCopyAll = {
                             clipboard.setText(AnnotatedString(result.advertisingConcepts.joinToString("\n\n")))
-                            onCopyToast("Advertising concepts copied.")
+                            onCopyToast(s.copiedFmt.format(s.adConceptsLabel))
                         }
                     )
 
                     StudioBulletOutputCard(
-                        title = "Promotional Captions",
+                        title = s.promoCaptionsLabel,
                         items = result.promotionalCaptions,
                         icon = Icons.Rounded.AutoAwesome,
                         accent = colors.primary,
                         accentContainer = colors.primarySoft,
                         onCopyAll = {
                             clipboard.setText(AnnotatedString(result.promotionalCaptions.joinToString("\n\n")))
-                            onCopyToast("Promotional captions copied.")
+                            onCopyToast(s.copiedFmt.format(s.promoCaptionsLabel))
                         }
                     )
 
                     StudioBulletOutputCard(
-                        title = "Content Ideas",
+                        title = s.contentIdeasLabel,
                         items = result.contentIdeas,
                         icon = Icons.Rounded.Lightbulb,
                         accent = colors.gold,
                         accentContainer = colors.goldSoft,
                         onCopyAll = {
                             clipboard.setText(AnnotatedString(result.contentIdeas.joinToString("\n• ", prefix = "• ")))
-                            onCopyToast("Content ideas copied.")
+                            onCopyToast(s.copiedFmt.format(s.contentIdeasLabel))
                         }
                     )
 
                     if (result.shortVideoScript.isNotBlank()) {
                         StudioCopyCard(
-                            title = "Short Video Script",
+                            title = s.shortVideoScriptLabel,
                             body = result.shortVideoScript,
                             icon = Icons.Rounded.Videocam,
                             accent = colors.primary,
                             accentContainer = colors.primarySoft,
                             onCopy = {
                                 clipboard.setText(AnnotatedString(result.shortVideoScript))
-                                onCopyToast("Short video script copied.")
+                                onCopyToast(s.copiedFmt.format(s.shortVideoScriptLabel))
                             }
                         )
                     }
 
                     StudioBulletOutputCard(
-                        title = "Visual Shot List",
+                        title = s.shotListLabel,
                         items = result.visualShotList,
                         icon = Icons.Rounded.PhotoCamera,
                         accent = colors.success,
                         accentContainer = colors.successSoft,
                         onCopyAll = {
                             clipboard.setText(AnnotatedString(result.visualShotList.joinToString("\n• ", prefix = "• ")))
-                            onCopyToast("Visual shot list copied.")
+                            onCopyToast(s.copiedFmt.format(s.shotListLabel))
                         }
                     )
                 }

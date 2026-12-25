@@ -243,7 +243,7 @@ fun StudioErrorCard(
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Retry")
+                Text(com.example.core.localization.LocalAppStrings.current.retry)
             }
         }
     }
@@ -295,7 +295,7 @@ fun StudioCopyCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.ContentCopy,
-                        contentDescription = "Copy $title",
+                        contentDescription = com.example.core.localization.LocalStudioStrings.current.copyTargetFmt.format(title),
                         tint = colors.primary,
                         modifier = Modifier.size(18.dp)
                     )
@@ -354,7 +354,7 @@ fun StudioBulletOutputCard(
                 IconButton(onClick = onCopyAll) {
                     Icon(
                         imageVector = Icons.Rounded.ContentCopy,
-                        contentDescription = "Copy $title",
+                        contentDescription = com.example.core.localization.LocalStudioStrings.current.copyTargetFmt.format(title),
                         tint = colors.primary,
                         modifier = Modifier.size(18.dp)
                     )

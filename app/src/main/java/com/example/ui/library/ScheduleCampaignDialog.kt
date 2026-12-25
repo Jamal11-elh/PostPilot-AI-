@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.core.localization.LocalAppStrings
 import com.example.core.localization.LocalStudioStrings
 import com.example.core.model.CalendarDateUtils
 import com.example.core.model.CampaignRecord
@@ -49,14 +50,15 @@ fun ScheduleCampaignDialog(
     onSchedule: (startDateIso: String) -> Unit
 ) {
     val s = LocalStudioStrings.current
+    val appStrings = LocalAppStrings.current
     val colors = PostPilotTheme.colors
     val today = remember { CalendarDateUtils.todayIso() }
-    val presets = remember(today) {
+    val presets = remember(today, s) {
         listOf(
-            "Today" to today,
-            "Tomorrow" to CalendarDateUtils.addDays(today, 1),
-            "+3 Days" to CalendarDateUtils.addDays(today, 3),
-            "Next Mon" to CalendarDateUtils.nextMondayIso(today)
+            s.presetToday to today,
+            s.presetTomorrow to CalendarDateUtils.addDays(today, 1),
+            s.presetPlus3Days to CalendarDateUtils.addDays(today, 3),
+            s.presetNextMon to CalendarDateUtils.nextMondayIso(today)
         )
     }
 
@@ -97,7 +99,7 @@ fun ScheduleCampaignDialog(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = campaign.name.ifBlank { "Campaign Plan" },
+                    text = campaign.name.ifBlank { s.campaignPlanFallback },
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.primary,
                     fontWeight = FontWeight.SemiBold
@@ -165,7 +167,7 @@ fun ScheduleCampaignDialog(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = "$dayCount planned draft(s)",
+                                text = String.format(s.plannedDraftsCountFmt, dayCount),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.textPrimary,
                                 fontWeight = FontWeight.SemiBold
@@ -200,7 +202,7 @@ fun ScheduleCampaignDialog(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Cancel")
+                        Text(appStrings.cancel)
                     }
                     GradientPrimaryButton(
                         text = s.scheduleCampaign,
@@ -208,7 +210,7 @@ fun ScheduleCampaignDialog(
                         enabled = !isBusy && dayCount > 0,
                         onClick = {
                             if (!CalendarDateUtils.isValidIsoDate(startDate)) {
-                                errorText = "Enter a valid date in YYYY-MM-DD format."
+                                errorText = appStrings.errInvalidDate
                             } else {
                                 onSchedule(startDate.trim())
                             }

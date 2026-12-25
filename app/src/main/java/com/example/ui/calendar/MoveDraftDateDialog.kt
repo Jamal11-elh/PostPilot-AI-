@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.core.localization.LocalAppStrings
 import com.example.core.localization.LocalStudioStrings
 import com.example.core.model.CalendarDateUtils
 import com.example.core.model.CalendarPostRecord
@@ -49,15 +50,16 @@ fun MoveDraftDateDialog(
     onConfirm: (newDateIso: String) -> Unit
 ) {
     val s = LocalStudioStrings.current
+    val appStrings = LocalAppStrings.current
     val colors = PostPilotTheme.colors
     val today = remember { CalendarDateUtils.todayIso() }
     val baseDate = if (CalendarDateUtils.isValidIsoDate(draft.plannedDate)) draft.plannedDate else today
-    val presets = remember(today, baseDate) {
+    val presets = remember(today, baseDate, s) {
         listOf(
-            "Today" to today,
-            "+1 Day" to CalendarDateUtils.addDays(baseDate, 1),
-            "+3 Days" to CalendarDateUtils.addDays(baseDate, 3),
-            "+7 Days" to CalendarDateUtils.addDays(baseDate, 7)
+            s.presetToday to today,
+            s.presetPlus1Day to CalendarDateUtils.addDays(baseDate, 1),
+            s.presetPlus3Days to CalendarDateUtils.addDays(baseDate, 3),
+            s.presetPlus7Days to CalendarDateUtils.addDays(baseDate, 7)
         )
     }
 
@@ -95,7 +97,7 @@ fun MoveDraftDateDialog(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Current date: ${draft.plannedDate}",
+                    text = String.format(s.currentDateFmt, draft.plannedDate),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textSecondary
                 )
@@ -140,7 +142,7 @@ fun MoveDraftDateDialog(
                         targetDate = it
                         errorText = null
                     },
-                    label = "New date (YYYY-MM-DD)",
+                    label = s.newDateLabel,
                     placeholder = today,
                     testTag = "move_draft_date_input"
                 )
@@ -166,7 +168,7 @@ fun MoveDraftDateDialog(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Cancel")
+                        Text(appStrings.cancel)
                     }
                     GradientPrimaryButton(
                         text = s.moveDate,
@@ -174,7 +176,7 @@ fun MoveDraftDateDialog(
                         enabled = !isBusy,
                         onClick = {
                             if (!CalendarDateUtils.isValidIsoDate(targetDate)) {
-                                errorText = "Enter a valid date in YYYY-MM-DD format."
+                                errorText = appStrings.errInvalidDate
                             } else {
                                 onConfirm(targetDate.trim())
                             }

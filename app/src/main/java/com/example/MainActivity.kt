@@ -1,6 +1,7 @@
 package com.example
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -44,6 +45,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.core.data.PostPilotRepository
 import com.example.core.data.attemptAutoSignIn
 import com.example.core.data.clearSavedCredentialState
+import com.example.core.data.reauthenticateAndDeleteUser
 import com.example.core.data.signOutUser
 import com.example.core.firebase.configureAppCheck
 import com.example.core.localization.AppLocale
@@ -71,6 +73,7 @@ import com.example.ui.library.ContentLibraryScreen
 import com.example.ui.navigation.AdaptiveAppShell
 import com.example.ui.navigation.AppDestination
 import com.example.ui.onboarding.OnboardingScreen
+import com.example.ui.profile.DeleteAccountDialog
 import com.example.ui.profile.EditProfileDialog
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.PostPilotTheme
@@ -79,6 +82,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -215,8 +219,11 @@ private fun PostPilotRootApp() {
                         email = user.email,
                         selectedLocale = persistedLocale,
                         themeMode = themeMode,
+                        credentialManager = credentialManager,
+                        rootScope = scope,
                         onSelectLocale = onSelectLocale,
                         onSelectThemeMode = onSelectThemeMode,
+                        onAccountDeleted = { currentUser = null },
                         onSignOut = {
                             val keepEmail = authState.rememberEmail
                             scope.launch {
@@ -243,8 +250,11 @@ private fun AuthenticatedWorkspace(
     email: String?,
     selectedLocale: AppLocale,
     themeMode: AppThemeMode,
+    credentialManager: CredentialManager,
+    rootScope: CoroutineScope,
     onSelectLocale: (AppLocale) -> Unit,
     onSelectThemeMode: (AppThemeMode) -> Unit,
+    onAccountDeleted: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -257,6 +267,9 @@ private fun AuthenticatedWorkspace(
     val avatarState by avatarStore.observeAvatar(uid).collectAsStateWithLifecycle(initialValue = LocalAvatarState())
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var isUpdatingPhoto by remember { mutableStateOf(false) }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
+    var isDeletingAccount by remember { mutableStateOf(false) }
+    var deleteAccountError by remember { mutableStateOf<String?>(null) }
 
     val viewModel: PostPilotViewModel = viewModel(
         key = uid,
@@ -269,11 +282,16 @@ private fun AuthenticatedWorkspace(
                     displayName = displayName,
                     email = email,
                     initialLocale = selectedLocale,
-                    repository = repo
+                    repository = repo,
+                    initialStrings = strings
                 )
             }
         }
     )
+
+    LaunchedEffect(strings) {
+        viewModel.updateStrings(strings)
+    }
 
     val accountState by viewModel.accountState.collectAsStateWithLifecycle()
     val brandsState by viewModel.brandsState.collectAsStateWithLifecycle()
@@ -452,6 +470,10 @@ private fun AuthenticatedWorkspace(
                                 viewModel.deleteBrand(id, nextActive)
                             },
                             onSignOut = onSignOut,
+                            onDeleteAccount = {
+                                deleteAccountError = null
+                                showDeleteAccountDialog = true
+                            },
                             modifier = contentModifier
                         )
                     }
@@ -499,6 +521,61 @@ private fun AuthenticatedWorkspace(
                             )
                         },
                         onDismiss = { showEditProfileDialog = false }
+                    )
+                }
+
+                if (showDeleteAccountDialog) {
+                    val accountEmail = email ?: account.email
+                    DeleteAccountDialog(
+                        email = accountEmail,
+                        isDeleting = isDeletingAccount,
+                        errorMessage = deleteAccountError,
+                        onDismiss = {
+                            if (!isDeletingAccount) {
+                                showDeleteAccountDialog = false
+                                deleteAccountError = null
+                            }
+                        },
+                        onConfirmDelete = {
+                            isDeletingAccount = true
+                            deleteAccountError = null
+                            val appContext = context.applicationContext
+                            val successToast = profileStrings.deleteAccountSuccess
+                            val cancelledMsg = profileStrings.deleteAccountCancelled
+                            reauthenticateAndDeleteUser(
+                                context = context,
+                                credentialManager = credentialManager,
+                                expectedEmail = accountEmail,
+                                noActivityError = strings.signInErrorNoActivity,
+                                missingConfigError = strings.signInErrorMissingConfig,
+                                unexpectedCredentialError = strings.signInErrorUnexpected,
+                                emailMismatchError = profileStrings.deleteAccountEmailMismatch,
+                                deleteFailedError = profileStrings.deleteAccountFailed,
+                                onReauthenticatedDeleteData = {
+                                    val deleteResult = viewModel.deleteAllUserOwnedData()
+                                    if (deleteResult.isFailure) {
+                                        return@reauthenticateAndDeleteUser deleteResult
+                                    }
+                                    avatarStore.clearAvatar(uid)
+                                    authPrefs.forgetRememberedAccount()
+                                    authPrefs.recordExplicitSignOut(keepRememberedEmail = false)
+                                    Result.success(Unit)
+                                },
+                                onSuccess = {
+                                    Toast.makeText(appContext, successToast, Toast.LENGTH_LONG).show()
+                                    onAccountDeleted()
+                                },
+                                onCancelled = {
+                                    isDeletingAccount = false
+                                    deleteAccountError = cancelledMsg
+                                },
+                                onError = { err ->
+                                    isDeletingAccount = false
+                                    deleteAccountError = err
+                                },
+                                scope = rootScope
+                            )
+                        }
                     )
                 }
             }

@@ -112,6 +112,7 @@ fun BrandProfilesScreen(
     onUpdateBrand: (String, BrandProfileInput, () -> Unit) -> Unit,
     onDeleteBrand: (String, String?) -> Unit,
     onSignOut: () -> Unit,
+    onDeleteAccount: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -372,6 +373,27 @@ fun BrandProfilesScreen(
                                     Text(strings.signOut, color = colors.error, maxLines = 1)
                                 }
                             }
+
+                            TextButton(
+                                onClick = onDeleteAccount,
+                                enabled = !isBusy,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_delete_account_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = colors.error,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = profileStrings.deleteAccountButton,
+                                    color = colors.error,
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
                         }
                     }
 
@@ -538,7 +560,7 @@ fun BrandProfilesScreen(
                                     )
                                 }
                                 StatusBadge(
-                                    label = "Web-Ready",
+                                    label = strings.statusWebReadyBadge,
                                     containerColor = colors.elevatedSurface,
                                     contentColor = colors.primary
                                 )

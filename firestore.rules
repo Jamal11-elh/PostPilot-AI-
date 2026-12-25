@@ -277,7 +277,8 @@ service cloud.firestore {
           incoming().keys().hasOnly(['userId', 'tier', 'billingMode', 'monthlyQuota', 'brandLimit', 'periodKey', 'createdAt', 'updatedAt']) &&
           isValidInitialFreeSubscription(incoming(), userId);
 
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(subscriptionId);
       }
 
       // --- /users/{userId}/usageRecords/{periodKey} ---

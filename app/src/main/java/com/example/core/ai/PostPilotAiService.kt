@@ -33,7 +33,17 @@ import org.json.JSONObject
 private const val TAG = "PostPilotAi"
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
+private val MODEL_NOT_FOUND_HTTP_STATUS_REGEX = Regex("\\b404\\b")
 private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
+private val MODEL_NOT_FOUND_PHRASES = listOf(
+    "not found",
+    "not_found",
+    "does not exist",
+    "no longer available",
+    "is not supported for",
+    "model is not supported",
+    "unknown model"
+)
 private val TRANSIENT_PHRASES = listOf(
     "unavailable",
     "overloaded",
@@ -45,6 +55,30 @@ private val TRANSIENT_PHRASES = listOf(
     "too many requests",
     "deadline exceeded"
 )
+
+/**
+ * Pure failover classifier exposed internally so JVM unit tests can verify fallback behavior
+ * without making live Firebase AI Logic network calls.
+ */
+object AiFallbackPolicy {
+    fun shouldFallback(error: Throwable): Boolean {
+        val causes = generateSequence(error) { it.cause }.take(6).toList()
+        if (causes.any { it is TimeoutCancellationException || it is RequestTimeoutException || it is QuotaExceededException }) {
+            return true
+        }
+        val combinedMessage = causes.mapNotNull { it.message }.joinToString(" ").lowercase()
+        if ("app check" in combinedMessage || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(combinedMessage)) {
+            return false
+        }
+        if (MODEL_NOT_FOUND_HTTP_STATUS_REGEX.containsMatchIn(combinedMessage) ||
+            MODEL_NOT_FOUND_PHRASES.any { phrase -> phrase in combinedMessage }
+        ) {
+            return true
+        }
+        return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(combinedMessage) ||
+            TRANSIENT_PHRASES.any { phrase -> phrase in combinedMessage }
+    }
+}
 
 interface PostPilotAiService {
     suspend fun generatePost(
@@ -371,25 +405,12 @@ class FirebasePostPilotAiService : PostPilotAiService {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!isTransientAiFailure(e)) {
+            if (!AiFallbackPolicy.shouldFallback(e)) {
                 throw e
             }
-            Log.w(TAG, "Primary model transient error; failing over to ${AiModelConfig.FALLBACK_FAST.modelName}", e)
+            Log.w(TAG, "Primary model (${AiModelConfig.PRIMARY_GENERAL.modelName}) unavailable or not found; failing over to ${AiModelConfig.FALLBACK_FAST.modelName}", e)
         }
         return withTimeout(AiModelConfig.FALLBACK_FAST.timeoutMs) { block(fallback) }
-    }
-
-    private fun isTransientAiFailure(e: Exception): Boolean {
-        if (e is RequestTimeoutException || e is QuotaExceededException) return true
-        if (e is ServerException) {
-            val message = e.message.orEmpty().lowercase()
-            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
-                return false
-            }
-            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
-                TRANSIENT_PHRASES.any { phrase -> phrase in message }
-        }
-        return false
     }
 
     companion object {

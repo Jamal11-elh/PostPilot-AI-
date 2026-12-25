@@ -101,7 +101,7 @@ fun PostGeneratorSection(
             topic = topic.trim(),
             productOrService = productOrService.trim(),
             audience = audience.trim().ifEmpty { activeBrand?.audience.orEmpty() },
-            tone = tone.trim().ifEmpty { activeBrand?.toneOfVoice ?: "Clear, warm, engaging" },
+            tone = tone.trim().ifEmpty { activeBrand?.toneOfVoice ?: s.defaultToneFallback },
             language = selectedLanguage.code,
             objective = objective.trim(),
             callToAction = callToAction.trim()
@@ -175,7 +175,7 @@ fun PostGeneratorSection(
                         if (validationError != null) validationError = null
                     },
                     label = s.topicLabel,
-                    placeholder = "e.g., Weekend flash sale on ceramic pour-over kits",
+                    placeholder = s.topicPlaceholder,
                     testTag = "post_topic_input"
                 )
 
@@ -183,7 +183,7 @@ fun PostGeneratorSection(
                     value = productOrService,
                     onValueChange = { productOrService = it },
                     label = s.productLabel,
-                    placeholder = "e.g., Handcrafted stoneware coffee dripper",
+                    placeholder = s.productPlaceholder,
                     testTag = "post_product_input"
                 )
 
@@ -195,7 +195,7 @@ fun PostGeneratorSection(
                         value = audience,
                         onValueChange = { audience = it },
                         label = s.audienceLabel,
-                        placeholder = "e.g., Home brewers",
+                        placeholder = s.audiencePlaceholder,
                         modifier = Modifier.weight(1f),
                         testTag = "post_audience_input"
                     )
@@ -203,7 +203,7 @@ fun PostGeneratorSection(
                         value = tone,
                         onValueChange = { tone = it },
                         label = s.toneLabel,
-                        placeholder = "e.g., Editorial",
+                        placeholder = s.tonePlaceholder,
                         modifier = Modifier.weight(1f),
                         testTag = "post_tone_input"
                     )
@@ -217,7 +217,7 @@ fun PostGeneratorSection(
                         value = objective,
                         onValueChange = { objective = it },
                         label = s.objectiveLabel,
-                        placeholder = "e.g., Drive saves",
+                        placeholder = s.objectivePlaceholder,
                         modifier = Modifier.weight(1f),
                         testTag = "post_objective_input"
                     )
@@ -225,7 +225,7 @@ fun PostGeneratorSection(
                         value = callToAction,
                         onValueChange = { callToAction = it },
                         label = s.ctaLabel,
-                        placeholder = "e.g., Link in bio",
+                        placeholder = s.ctaPlaceholder,
                         modifier = Modifier.weight(1f),
                         testTag = "post_cta_input"
                     )
@@ -245,7 +245,7 @@ fun PostGeneratorSection(
                     isLoading = postState is UiState.Loading,
                     onClick = {
                         if (topic.isBlank() && productOrService.isBlank()) {
-                            validationError = "Enter a topic or product/service to generate tailored copy."
+                            validationError = s.postValidationError
                         } else {
                             validationError = null
                             onGenerate(buildRequest())
@@ -262,8 +262,8 @@ fun PostGeneratorSection(
         when (postState) {
             is UiState.Loading -> {
                 StudioGeneratingCard(
-                    title = "Crafting ${selectedPlatform.label} copy",
-                    subtitle = "Applying ${activeBrand?.businessName ?: "PostPilot"} voice rules via Firebase AI Logic..."
+                    title = s.craftingCopyTitleFmt.format(selectedPlatform.label),
+                    subtitle = s.craftingCopySubtitleFmt.format(activeBrand?.businessName ?: "PostPilot")
                 )
             }
             is UiState.Error -> {
@@ -352,7 +352,7 @@ fun PostGeneratorSection(
                                             if (result.hashtags.isNotEmpty()) appendLine().appendLine(result.hashtags.joinToString(" "))
                                         }.trim()
                                         clipboard.setText(AnnotatedString(fullCopy))
-                                        onCopyToast("Full post copied to clipboard.")
+                                        onCopyToast(s.copyFullPostToast)
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.55f)),
@@ -386,7 +386,7 @@ fun PostGeneratorSection(
 
                     // Editable structured cards
                     EditableOutputCard(
-                        title = "Hook",
+                        title = s.hookLabel,
                         icon = Icons.Rounded.Bolt,
                         accent = colors.gold,
                         accentContainer = colors.goldSoft,
@@ -396,12 +396,12 @@ fun PostGeneratorSection(
                         onValueChange = { onUpdateDraft(result.copy(hook = it)) },
                         onCopy = {
                             clipboard.setText(AnnotatedString(result.hook))
-                            onCopyToast("Hook copied.")
+                            onCopyToast(s.copiedFmt.format(s.hookLabel))
                         }
                     )
 
                     EditableOutputCard(
-                        title = "Main Caption",
+                        title = s.mainCaptionLabel,
                         icon = Icons.Rounded.Description,
                         accent = colors.primary,
                         accentContainer = colors.primarySoft,
@@ -411,12 +411,12 @@ fun PostGeneratorSection(
                         onValueChange = { onUpdateDraft(result.copy(mainCaption = it)) },
                         onCopy = {
                             clipboard.setText(AnnotatedString(result.mainCaption))
-                            onCopyToast("Main caption copied.")
+                            onCopyToast(s.copiedFmt.format(s.mainCaptionLabel))
                         }
                     )
 
                     EditableOutputCard(
-                        title = "Alternative Caption",
+                        title = s.altCaptionLabel,
                         icon = Icons.Rounded.AutoAwesome,
                         accent = colors.primary,
                         accentContainer = colors.primarySoft,
@@ -426,12 +426,12 @@ fun PostGeneratorSection(
                         onValueChange = { onUpdateDraft(result.copy(alternativeCaption = it)) },
                         onCopy = {
                             clipboard.setText(AnnotatedString(result.alternativeCaption))
-                            onCopyToast("Alternative caption copied.")
+                            onCopyToast(s.copiedFmt.format(s.altCaptionLabel))
                         }
                     )
 
                     EditableOutputCard(
-                        title = "Call to Action",
+                        title = s.ctaLabel,
                         icon = Icons.Rounded.Campaign,
                         accent = colors.success,
                         accentContainer = colors.successSoft,
@@ -441,7 +441,7 @@ fun PostGeneratorSection(
                         onValueChange = { onUpdateDraft(result.copy(callToAction = it)) },
                         onCopy = {
                             clipboard.setText(AnnotatedString(result.callToAction))
-                            onCopyToast("CTA copied.")
+                            onCopyToast(s.copiedFmt.format(s.ctaLabel))
                         }
                     )
 
@@ -466,7 +466,7 @@ fun PostGeneratorSection(
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
-                                        text = "Hashtags",
+                                        text = s.hashtagsLabel,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = colors.textPrimary,
                                         fontWeight = FontWeight.SemiBold
@@ -475,12 +475,12 @@ fun PostGeneratorSection(
                                 IconButton(
                                     onClick = {
                                         clipboard.setText(AnnotatedString(result.hashtags.joinToString(" ")))
-                                        onCopyToast("Hashtags copied.")
+                                        onCopyToast(s.copiedFmt.format(s.hashtagsLabel))
                                     }
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.ContentCopy,
-                                        contentDescription = "Copy hashtags",
+                                        contentDescription = s.copyTargetFmt.format(s.hashtagsLabel),
                                         tint = colors.primary,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -519,8 +519,8 @@ fun PostGeneratorSection(
                                         .take(30)
                                     onUpdateDraft(result.copy(hashtags = parsed))
                                 },
-                                label = "Edit hashtags (space or comma separated)",
-                                placeholder = "#Brand #Launch",
+                                label = s.editHashtagsLabel,
+                                placeholder = s.hashtagPlaceholder,
                                 singleLine = false,
                                 minLines = 2
                             )
@@ -528,7 +528,7 @@ fun PostGeneratorSection(
                     }
 
                     EditableOutputCard(
-                        title = "Suggested Visual Concept",
+                        title = s.visualConceptLabel,
                         icon = Icons.Rounded.Image,
                         accent = colors.gold,
                         accentContainer = colors.goldSoft,
@@ -538,7 +538,7 @@ fun PostGeneratorSection(
                         onValueChange = { onUpdateDraft(result.copy(visualConcept = it)) },
                         onCopy = {
                             clipboard.setText(AnnotatedString(result.visualConcept))
-                            onCopyToast("Visual concept copied.")
+                            onCopyToast(s.copiedFmt.format(s.visualConceptLabel))
                         }
                     )
                 }
@@ -560,6 +560,7 @@ private fun EditableOutputCard(
     onCopy: () -> Unit
 ) {
     val colors = PostPilotTheme.colors
+    val s = LocalStudioStrings.current
     GlassCard(
         cornerRadius = 18.dp,
         contentPadding = PaddingValues(16.dp),
@@ -589,7 +590,7 @@ private fun EditableOutputCard(
                 IconButton(onClick = onCopy) {
                     Icon(
                         imageVector = Icons.Rounded.ContentCopy,
-                        contentDescription = "Copy $title",
+                        contentDescription = s.copyTargetFmt.format(title),
                         tint = colors.primary,
                         modifier = Modifier.size(18.dp)
                     )
@@ -598,7 +599,7 @@ private fun EditableOutputCard(
             StudioTextField(
                 value = value,
                 onValueChange = onValueChange,
-                label = "Edit $title",
+                label = s.editTargetFmt.format(title),
                 placeholder = "",
                 singleLine = singleLine,
                 minLines = minLines,

@@ -266,3 +266,91 @@ fun clearSavedCredentialState(
         }
     }
 }
+
+/**
+ * Re-authenticates the currently signed-in Google user via Credential Manager,
+ * verifies the selected Google account matches the signed-in email, runs
+ * [onReauthenticatedDeleteData] to remove Firestore documents & local avatar,
+ * and finally deletes the Firebase Auth user and clears saved credential state.
+ */
+fun reauthenticateAndDeleteUser(
+    context: Context,
+    credentialManager: CredentialManager,
+    expectedEmail: String?,
+    noActivityError: String,
+    missingConfigError: String,
+    unexpectedCredentialError: String,
+    emailMismatchError: String,
+    deleteFailedError: String,
+    onReauthenticatedDeleteData: suspend () -> Result<Unit>,
+    onSuccess: () -> Unit,
+    onCancelled: () -> Unit,
+    onError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    val currentUser = Firebase.auth.currentUser ?: run {
+        onError(deleteFailedError)
+        return
+    }
+    val activity = context.findActivity() ?: run {
+        onError(noActivityError)
+        return
+    }
+    val clientId = try {
+        context.getString(R.string.default_web_client_id)
+    } catch (_: Exception) {
+        onError(missingConfigError)
+        return
+    }
+    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+    val request = GetCredentialRequest.Builder()
+        .addCredentialOption(signInOption)
+        .build()
+
+    scope.launch {
+        try {
+            val credential = credentialManager.getCredential(activity, request).credential
+            if (credential !is CustomCredential || credential.type != TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                onError(unexpectedCredentialError)
+                return@launch
+            }
+            val googleCred = GoogleIdTokenCredential.createFrom(credential.data)
+            val targetEmail = expectedEmail?.trim()?.takeIf { it.isNotEmpty() }
+            if (targetEmail != null && !googleCred.id.equals(targetEmail, ignoreCase = true)) {
+                onError(emailMismatchError)
+                return@launch
+            }
+            val authCred = GoogleAuthProvider.getCredential(googleCred.idToken, null)
+            currentUser.reauthenticate(authCred).await()
+
+            val dataResult = withContext(NonCancellable) {
+                onReauthenticatedDeleteData()
+            }
+            if (dataResult.isFailure) {
+                val err = dataResult.exceptionOrNull()
+                Log.e(AUTH_TAG, "Failed to delete user data before auth deletion", err)
+                onError(err?.localizedMessage ?: deleteFailedError)
+                return@launch
+            }
+
+            withContext(NonCancellable) {
+                currentUser.delete().await()
+                try {
+                    credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                } catch (e: Exception) {
+                    Log.w(AUTH_TAG, "Failed to clear credential state after deletion: ${e.message}")
+                }
+            }
+            onSuccess()
+        } catch (e: GetCredentialCancellationException) {
+            Log.w(AUTH_TAG, "Re-auth cancelled before account deletion: ${e.message}")
+            onCancelled()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(AUTH_TAG, "Account deletion failed", e)
+            onError(e.localizedMessage ?: deleteFailedError)
+        }
+    }
+}
+

@@ -77,16 +77,25 @@ fun CreateStudioScreen(
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val studioStrings = LocalStudioStrings.current
     val studioViewModel: CreateStudioViewModel = viewModel(
         key = "create_studio_$uid",
         factory = viewModelFactory {
             initializer {
                 val repo = PostPilotRepository(FirebaseFirestore.getInstance(databaseId))
                 val aiService = FirebasePostPilotAiService()
-                CreateStudioViewModel(aiService = aiService, repository = repo)
+                CreateStudioViewModel(
+                    aiService = aiService,
+                    repository = repo,
+                    initialStrings = studioStrings
+                )
             }
         }
     )
+
+    LaunchedEffect(studioStrings) {
+        studioViewModel.updateStrings(studioStrings)
+    }
 
     val selectedMode by studioViewModel.selectedMode.collectAsStateWithLifecycle()
     val postState by studioViewModel.postState.collectAsStateWithLifecycle()
@@ -99,7 +108,6 @@ fun CreateStudioScreen(
     val lastPostRequest by studioViewModel.lastPostRequest.collectAsStateWithLifecycle()
     val lastCampaignRequest by studioViewModel.lastCampaignRequest.collectAsStateWithLifecycle()
     val feedbackMessage by studioViewModel.feedbackMessage.collectAsStateWithLifecycle()
-    val studioStrings = LocalStudioStrings.current
     val colors = PostPilotTheme.colors
 
     LaunchedEffect(feedbackMessage) {
@@ -246,7 +254,7 @@ fun CreateStudioScreen(
                                     size = 32.dp
                                 )
                                 Text(
-                                    text = "Preview quota note: $used / $monthlyQuota generations logged this period. Production quota enforcement requires trusted Cloud Functions before public launch.",
+                                    text = studioStrings.previewQuotaNoteFmt.format(used, monthlyQuota),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.textSecondary,
                                     modifier = Modifier.weight(1f)

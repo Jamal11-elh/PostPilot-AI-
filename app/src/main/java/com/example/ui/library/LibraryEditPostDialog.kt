@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.core.localization.LocalAppStrings
 import com.example.core.localization.LocalStudioStrings
 import com.example.core.model.ContentStatus
 import com.example.core.model.GeneratedContentRecord
@@ -58,6 +59,7 @@ fun LibraryEditPostDialog(
     ) -> Unit
 ) {
     val s = LocalStudioStrings.current
+    val appStrings = LocalAppStrings.current
     val colors = PostPilotTheme.colors
     var hook by remember(post.id) { mutableStateOf(post.hook) }
     var mainCaption by remember(post.id) { mutableStateOf(post.mainCaption) }
@@ -86,7 +88,7 @@ fun LibraryEditPostDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = post.topic.ifBlank { "Edit Saved Post" },
+                    text = post.topic.ifBlank { s.editSavedPostTitle },
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.textPrimary,
                     fontWeight = FontWeight.SemiBold
@@ -162,7 +164,7 @@ fun LibraryEditPostDialog(
                     value = hashtagsRaw,
                     onValueChange = { hashtagsRaw = it },
                     label = s.hashtagsLabel,
-                    placeholder = "#Brand #Launch",
+                    placeholder = s.hashtagPlaceholder,
                     singleLine = false,
                     minLines = 2
                 )
@@ -188,10 +190,10 @@ fun LibraryEditPostDialog(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Cancel")
+                        Text(appStrings.cancel)
                     }
                     GradientPrimaryButton(
-                        text = "Save",
+                        text = appStrings.save,
                         isLoading = isBusy,
                         enabled = !isBusy,
                         onClick = {

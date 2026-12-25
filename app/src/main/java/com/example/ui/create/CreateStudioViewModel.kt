@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.ai.ImageBitmapLoader
 import com.example.core.ai.PostPilotAiService
 import com.example.core.data.PostPilotRepository
+import com.example.core.localization.StudioStrings
+import com.example.core.localization.englishStudioStrings
 import com.example.core.model.BrandProfile
 import com.example.core.model.CampaignRequest
 import com.example.core.model.GeneratedCampaignResult
@@ -27,8 +29,15 @@ enum class CreateStudioMode(val label: String) {
 
 class CreateStudioViewModel(
     private val aiService: PostPilotAiService,
-    private val repository: PostPilotRepository
+    private val repository: PostPilotRepository,
+    initialStrings: StudioStrings = englishStudioStrings
 ) : ViewModel() {
+
+    private var strings: StudioStrings = initialStrings
+
+    fun updateStrings(newStrings: StudioStrings) {
+        strings = newStrings
+    }
 
     private val _selectedMode = MutableStateFlow(CreateStudioMode.POST)
     val selectedMode: StateFlow<CreateStudioMode> = _selectedMode.asStateFlow()
@@ -86,7 +95,7 @@ class CreateStudioViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _postState.value = UiState.Error(formatAiError(e, "post generation"))
+                _postState.value = UiState.Error(formatAiError(e, strings.actionPostGeneration))
             }
         }
     }
@@ -113,9 +122,11 @@ class CreateStudioViewModel(
             _isSaving.value = false
             saveResult.onSuccess { docId ->
                 _savedPostId.value = docId
-                _feedbackMessage.value = "Post saved as draft to Firestore."
+                _feedbackMessage.value = strings.msgPostSaved
             }.onFailure { err ->
-                _feedbackMessage.value = "Failed to save post: ${err.localizedMessage ?: "Unknown error"}"
+                _feedbackMessage.value = strings.errSavePostFmt.format(
+                    err.localizedMessage ?: strings.unknownErrorFallback
+                )
             }
         }
     }
@@ -132,7 +143,7 @@ class CreateStudioViewModel(
             val bitmapResult = ImageBitmapLoader.loadScaledBitmap(context.applicationContext, imageUri)
             val bitmap = bitmapResult.getOrElse { err ->
                 _photoState.value = UiState.Error(
-                    "Unable to read selected image: ${err.localizedMessage ?: "Invalid file."}"
+                    strings.errReadImageFmt.format(err.localizedMessage ?: strings.invalidFileFallback)
                 )
                 return@launch
             }
@@ -147,7 +158,7 @@ class CreateStudioViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _photoState.value = UiState.Error(formatAiError(e, "photo analysis"))
+                _photoState.value = UiState.Error(formatAiError(e, strings.actionPhotoAnalysis))
             }
         }
     }
@@ -166,7 +177,7 @@ class CreateStudioViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _campaignState.value = UiState.Error(formatAiError(e, "campaign generation"))
+                _campaignState.value = UiState.Error(formatAiError(e, strings.actionCampaignGeneration))
             }
         }
     }
@@ -187,9 +198,11 @@ class CreateStudioViewModel(
             _isSaving.value = false
             saveResult.onSuccess { docId ->
                 _savedCampaignId.value = docId
-                _feedbackMessage.value = "Campaign (${result.durationDays} days) saved to Firestore."
+                _feedbackMessage.value = strings.msgCampaignSavedFmt.format(result.durationDays)
             }.onFailure { err ->
-                _feedbackMessage.value = "Failed to save campaign: ${err.localizedMessage ?: "Unknown error"}"
+                _feedbackMessage.value = strings.errSaveCampaignFmt.format(
+                    err.localizedMessage ?: strings.unknownErrorFallback
+                )
             }
         }
     }
@@ -198,15 +211,15 @@ class CreateStudioViewModel(
         val raw = error.localizedMessage.orEmpty().trim()
         return when {
             raw.contains("app check", ignoreCase = true) ->
-                "AI request blocked by App Check verification. Ensure the app is properly initialized and registered in Firebase."
+                strings.errAppCheckBlocked
             raw.contains("quota", ignoreCase = true) || raw.contains("429") ->
-                "Gemini API rate limit or quota reached. Please wait a moment and try again."
+                strings.errQuotaReached
             raw.contains("timeout", ignoreCase = true) ->
-                "The AI request timed out during $actionLabel. Please check your connection and retry."
+                strings.errAiTimeoutFmt.format(actionLabel)
             raw.isNotEmpty() ->
-                "Unable to complete $actionLabel: $raw"
+                strings.errAiFailedWithDetailFmt.format(actionLabel, raw)
             else ->
-                "Unable to complete $actionLabel. Please try again."
+                strings.errAiFailedGenericFmt.format(actionLabel)
         }
     }
 }

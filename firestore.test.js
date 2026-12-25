@@ -283,10 +283,58 @@ test("Subscriptions: owner may initialize FREE preview only; self-upgrade denied
     })
   );
 
-  // Reject client-side delete
+  // Cross-user delete denied, owner delete allowed for account deletion
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   await assertFails(
+    bobDb.doc(`users/${ALICE_UID}/subscriptions/current`).delete()
+  );
+  await assertSucceeds(
     aliceDb.doc(`users/${ALICE_UID}/subscriptions/current`).delete()
   );
+});
+
+test("Account deletion: owner can delete own user doc; usageRecords remain non-deletable by client", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = pastDate(5000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await adminDb.doc(`users/${ALICE_UID}`).set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      preferredLocale: "en",
+      onboardingCompleted: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await adminDb.doc(`users/${ALICE_UID}/subscriptions/current`).set({
+      userId: ALICE_UID,
+      tier: "free",
+      billingMode: "dev_preview",
+      monthlyQuota: 10,
+      brandLimit: 1,
+      periodKey: "2026-12",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await adminDb.doc(`users/${ALICE_UID}/usageRecords/2026-12`).set({
+      userId: ALICE_UID,
+      periodKey: "2026-12",
+      generationsUsed: 2,
+      updatedAt: now,
+    });
+  });
+
+  // Cross-user cannot delete Alice's account doc
+  await assertFails(bobDb.doc(`users/${ALICE_UID}`).delete());
+
+  // Owner can delete own subscription and account doc
+  await assertSucceeds(aliceDb.doc(`users/${ALICE_UID}/subscriptions/current`).delete());
+  await assertSucceeds(aliceDb.doc(`users/${ALICE_UID}`).delete());
+
+  // Client MUST NOT be able to delete usageRecords (must be deleted server-side via Admin SDK)
+  await assertFails(aliceDb.doc(`users/${ALICE_UID}/usageRecords/2026-12`).delete());
 });
 
 test("UsageRecords: owner can read own usage; client writes are strictly denied", async () => {

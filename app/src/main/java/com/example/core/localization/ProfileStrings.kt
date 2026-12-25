@@ -37,7 +37,18 @@ data class ProfileStrings(
     val photoRemovedMessage: String,
     val photoSaveFailedMessage: String,
     val avatarContentDescription: String,
-    val tapToEditProfileHint: String
+    val tapToEditProfileHint: String,
+    val deleteAccountButton: String,
+    val deleteAccountTitle: String,
+    val deleteAccountBody: String,
+    val deleteAccountUsageNote: String,
+    val deleteAccountAckLabel: String,
+    val deleteAccountConfirmButton: String,
+    val deleteAccountInProgress: String,
+    val deleteAccountSuccess: String,
+    val deleteAccountCancelled: String,
+    val deleteAccountEmailMismatch: String,
+    val deleteAccountFailed: String
 )
 
 val LocalProfileStrings = staticCompositionLocalOf { englishProfileStrings }
@@ -79,7 +90,18 @@ val englishProfileStrings = ProfileStrings(
     photoRemovedMessage = "Profile photo removed.",
     photoSaveFailedMessage = "Could not update profile photo.",
     avatarContentDescription = "Profile photo",
-    tapToEditProfileHint = "Tap to edit profile"
+    tapToEditProfileHint = "Tap to edit profile",
+    deleteAccountButton = "Delete account",
+    deleteAccountTitle = "Delete your account?",
+    deleteAccountBody = "This permanently deletes your profile, businesses, brand profiles, saved posts, campaigns, calendar drafts, subscription record, local profile photo, and Firebase Auth account. You will be asked to re-authenticate with Google.",
+    deleteAccountUsageNote = "Server-managed usage history (usageRecords) cannot be deleted by the app directly and must be cleared server-side via an Admin SDK cleanup function.",
+    deleteAccountAckLabel = "I understand this action is permanent and cannot be undone.",
+    deleteAccountConfirmButton = "Confirm with Google & Delete",
+    deleteAccountInProgress = "Deleting account...",
+    deleteAccountSuccess = "Your account and data have been deleted.",
+    deleteAccountCancelled = "Account deletion cancelled.",
+    deleteAccountEmailMismatch = "Please re-authenticate using the same Google account that is currently signed in.",
+    deleteAccountFailed = "Could not delete account. Please try again."
 )
 
 val frenchProfileStrings = ProfileStrings(
@@ -112,7 +134,18 @@ val frenchProfileStrings = ProfileStrings(
     photoRemovedMessage = "Photo de profil supprimée.",
     photoSaveFailedMessage = "Impossible de mettre à jour la photo.",
     avatarContentDescription = "Photo de profil",
-    tapToEditProfileHint = "Appuyer pour modifier le profil"
+    tapToEditProfileHint = "Appuyer pour modifier le profil",
+    deleteAccountButton = "Supprimer le compte",
+    deleteAccountTitle = "Supprimer votre compte ?",
+    deleteAccountBody = "Cette action supprime définitivement votre profil, vos entreprises, marques, posts enregistrés, campagnes, brouillons, abonnement, photo locale et compte Firebase Auth. Une ré-authentification Google sera demandée.",
+    deleteAccountUsageNote = "L'historique d'utilisation géré par le serveur (usageRecords) ne peut pas être supprimé depuis l'app et doit être effacé côté serveur via le SDK Admin.",
+    deleteAccountAckLabel = "Je comprends que cette action est définitive et irréversible.",
+    deleteAccountConfirmButton = "Confirmer avec Google et supprimer",
+    deleteAccountInProgress = "Suppression du compte...",
+    deleteAccountSuccess = "Votre compte et vos données ont été supprimés.",
+    deleteAccountCancelled = "Suppression du compte annulée.",
+    deleteAccountEmailMismatch = "Veuillez vous ré-authentifier avec le même compte Google connecté.",
+    deleteAccountFailed = "Impossible de supprimer le compte. Veuillez réessayer."
 )
 
 val spanishProfileStrings = ProfileStrings(
@@ -145,7 +178,18 @@ val spanishProfileStrings = ProfileStrings(
     photoRemovedMessage = "Foto de perfil eliminada.",
     photoSaveFailedMessage = "No se pudo actualizar la foto.",
     avatarContentDescription = "Foto de perfil",
-    tapToEditProfileHint = "Toca para editar el perfil"
+    tapToEditProfileHint = "Toca para editar el perfil",
+    deleteAccountButton = "Eliminar cuenta",
+    deleteAccountTitle = "¿Eliminar tu cuenta?",
+    deleteAccountBody = "Esto elimina de forma permanente tu perfil, negocios, marcas, publicaciones guardadas, campañas, borradores, suscripción, foto local y cuenta de Firebase Auth. Se te pedirá reautenticarte con Google.",
+    deleteAccountUsageNote = "El historial de uso gestionado por el servidor (usageRecords) no puede eliminarse desde la app y debe borrarse en el servidor con el SDK Admin.",
+    deleteAccountAckLabel = "Entiendo que esta acción es permanente e irreversible.",
+    deleteAccountConfirmButton = "Confirmar con Google y eliminar",
+    deleteAccountInProgress = "Eliminando cuenta...",
+    deleteAccountSuccess = "Tu cuenta y tus datos han sido eliminados.",
+    deleteAccountCancelled = "Eliminación de cuenta cancelada.",
+    deleteAccountEmailMismatch = "Reautentícate con la misma cuenta de Google que tiene sesión iniciada.",
+    deleteAccountFailed = "No se pudo eliminar la cuenta. Inténtalo de nuevo."
 )
 
 val arabicProfileStrings = ProfileStrings(
@@ -178,5 +222,16 @@ val arabicProfileStrings = ProfileStrings(
     photoRemovedMessage = "تمت إزالة صورة الملف الشخصي.",
     photoSaveFailedMessage = "تعذر تحديث صورة الملف الشخصي.",
     avatarContentDescription = "صورة الملف الشخصي",
-    tapToEditProfileHint = "اضغط لتعديل الملف الشخصي"
+    tapToEditProfileHint = "اضغط لتعديل الملف الشخصي",
+    deleteAccountButton = "حذف الحساب",
+    deleteAccountTitle = "حذف حسابك نهائياً؟",
+    deleteAccountBody = "سيؤدي هذا إلى حذف ملفك الشخصي وأعمالك وعلاماتك التجارية والمنشورات المحفوظة والحملات ومسودات التقويم وسجل الاشتراك والصورة المحلية وحساب Firebase Auth نهائياً. سيُطلب منك إعادة المصادقة عبر Google.",
+    deleteAccountUsageNote = "لا يمكن للتطبيق حذف سجل الاستخدام المُدار من الخادم (usageRecords) مباشرةً، ويجب حذفه من الخادم عبر Admin SDK.",
+    deleteAccountAckLabel = "أفهم أن هذا الإجراء نهائي ولا يمكن التراجع عنه.",
+    deleteAccountConfirmButton = "التأكيد عبر Google والحذف",
+    deleteAccountInProgress = "جارٍ حذف الحساب...",
+    deleteAccountSuccess = "تم حذف حسابك وبياناتك.",
+    deleteAccountCancelled = "تم إلغاء حذف الحساب.",
+    deleteAccountEmailMismatch = "يرجى إعادة المصادقة باستخدام نفس حساب Google المسجل حالياً.",
+    deleteAccountFailed = "تعذر حذف الحساب. يرجى المحاولة مرة أخرى."
 )

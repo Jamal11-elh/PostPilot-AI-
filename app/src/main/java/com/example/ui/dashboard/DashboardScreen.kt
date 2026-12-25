@@ -186,20 +186,20 @@ fun DashboardScreen(
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Text(
-                                            text = "AI CONTENT STUDIO",
+                                            text = strings.dashboardStudioBadge,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.gold,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     }
                                     Text(
-                                        text = "Create your next campaign",
+                                        text = strings.dashboardHeroTitle,
                                         style = MaterialTheme.typography.titleLarge,
                                         color = colors.textPrimary,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = "Generate platform-ready posts, product photo insights, and multi-day plans grounded in your brand voice.",
+                                        text = strings.dashboardHeroSubtitle,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.textSecondary
                                     )
@@ -210,7 +210,7 @@ fun DashboardScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 GradientPrimaryButton(
-                                    text = "Create Content",
+                                    text = strings.dashboardCreateContent,
                                     leadingIcon = Icons.Rounded.AutoAwesome,
                                     trailingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
                                     onClick = onOpenCreate,
@@ -296,7 +296,7 @@ fun DashboardScreen(
                                         .clip(RoundedCornerShape(999.dp))
                                 )
                                 Text(
-                                    text = "$used of $monthlyQuota used · ${strings.aiQuotaSubtitle}",
+                                    text = "${strings.dashboardQuotaUsedFmt.format(used, monthlyQuota)} · ${strings.aiQuotaSubtitle}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.textMuted,
                                     maxLines = 1,
@@ -376,19 +376,19 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         WorkspaceStatMiniCard(
-                            label = "Saved Posts",
+                            label = strings.dashboardStatSavedPosts,
                             value = "$savedPostsCount",
                             onClick = onOpenLibrary,
                             modifier = Modifier.weight(1f)
                         )
                         WorkspaceStatMiniCard(
-                            label = "Campaigns",
+                            label = strings.dashboardStatCampaigns,
                             value = "$campaignsCount",
                             onClick = onOpenLibrary,
                             modifier = Modifier.weight(1f)
                         )
                         WorkspaceStatMiniCard(
-                            label = "Planned",
+                            label = strings.dashboardStatPlanned,
                             value = "$plannedDraftsCount",
                             onClick = onOpenCalendar,
                             modifier = Modifier.weight(1f)
@@ -453,7 +453,7 @@ fun DashboardScreen(
 
                     // 6. Workspace Shortcuts
                     Text(
-                        text = "Workspace",
+                        text = strings.dashboardWorkspaceSection,
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.textSecondary,
                         fontWeight = FontWeight.SemiBold,
@@ -462,24 +462,24 @@ fun DashboardScreen(
 
                     WorkspaceLinkRow(
                         icon = Icons.Rounded.FolderCopy,
-                        title = "Content Library",
-                        subtitle = "Search, filter, schedule, copy & export $savedPostsCount post(s) and $campaignsCount campaign(s).",
+                        title = strings.dashboardLibraryTitle,
+                        subtitle = strings.dashboardLibrarySubtitleFmt.format(savedPostsCount, campaignsCount),
                         tint = colors.primary,
                         containerColor = colors.primarySoft,
                         onClick = onOpenLibrary
                     )
                     WorkspaceLinkRow(
                         icon = Icons.Rounded.CalendarMonth,
-                        title = "Content Calendar",
-                        subtitle = "Monthly and weekly planning for internal drafts ($plannedDraftsCount scheduled).",
+                        title = strings.dashboardCalendarTitle,
+                        subtitle = strings.dashboardCalendarSubtitleFmt.format(plannedDraftsCount),
                         tint = colors.gold,
                         containerColor = colors.goldSoft,
                         onClick = onOpenCalendar
                     )
                     WorkspaceLinkRow(
                         icon = Icons.Rounded.Palette,
-                        title = "Brand Profiles",
-                        subtitle = "Configure tone of voice, audience & guidelines shared across devices.",
+                        title = strings.dashboardBrandsTitle,
+                        subtitle = strings.dashboardBrandsSubtitle,
                         tint = colors.success,
                         containerColor = colors.successSoft,
                         onClick = onOpenBrands
@@ -752,6 +752,7 @@ private fun RecentPostPreviewRow(
     onClick: () -> Unit
 ) {
     val colors = PostPilotTheme.colors
+    val strings = LocalAppStrings.current
     GlassCard(
         cornerRadius = 16.dp,
         contentPadding = PaddingValues(14.dp),
@@ -779,7 +780,7 @@ private fun RecentPostPreviewRow(
                 )
             }
             Text(
-                text = post.topic.ifBlank { "Untitled Post" },
+                text = post.topic.ifBlank { strings.untitledPost },
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.textPrimary,
                 fontWeight = FontWeight.Medium,

@@ -62,6 +62,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.localization.LocalAppStrings
 import com.example.core.localization.LocalStudioStrings
 import com.example.core.model.BrandProfile
 import com.example.core.model.CalendarDateUtils
@@ -109,6 +110,7 @@ fun ContentLibraryScreen(
     modifier: Modifier = Modifier
 ) {
     val s = LocalStudioStrings.current
+    val appStrings = LocalAppStrings.current
     val colors = PostPilotTheme.colors
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -180,7 +182,7 @@ fun ContentLibraryScreen(
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         StatusBadge(
-                            label = "${allPosts.size + allCampaigns.size} saved",
+                            label = String.format(s.savedCountFmt, allPosts.size + allCampaigns.size),
                             containerColor = colors.primarySoft,
                             contentColor = colors.primary
                         )
@@ -320,7 +322,7 @@ fun ContentLibraryScreen(
                         }
 
                         when (postsState) {
-                            is UiState.Loading -> LoadingCard("Loading saved posts...")
+                            is UiState.Loading -> LoadingCard(s.loadingPosts)
                             is UiState.Error -> ErrorTextCard(postsState.message)
                             is UiState.Success -> {
                                 if (filteredPosts.isEmpty()) {
@@ -337,11 +339,11 @@ fun ContentLibraryScreen(
                                             onCopy = {
                                                 val text = ContentLibraryHelper.formatPostExport(post)
                                                 clipboard.setText(AnnotatedString(text))
-                                                onShowMessage("Post copied to clipboard.")
+                                                onShowMessage(s.postCopiedToast)
                                             },
                                             onShare = {
                                                 shareText(
-                                                    post.topic.ifBlank { "PostPilot Post" },
+                                                    post.topic.ifBlank { s.sharePostFallback },
                                                     ContentLibraryHelper.formatPostExport(post)
                                                 )
                                             },
@@ -355,7 +357,7 @@ fun ContentLibraryScreen(
                         }
                     } else {
                         when (campaignsState) {
-                            is UiState.Loading -> LoadingCard("Loading campaigns...")
+                            is UiState.Loading -> LoadingCard(s.loadingCampaigns)
                             is UiState.Error -> ErrorTextCard(campaignsState.message)
                             is UiState.Success -> {
                                 if (filteredCampaigns.isEmpty()) {
@@ -372,11 +374,11 @@ fun ContentLibraryScreen(
                                             onCopy = {
                                                 val text = ContentLibraryHelper.formatCampaignExport(campaign)
                                                 clipboard.setText(AnnotatedString(text))
-                                                onShowMessage("Campaign copied to clipboard.")
+                                                onShowMessage(s.campaignCopiedToast)
                                             },
                                             onShare = {
                                                 shareText(
-                                                    campaign.name.ifBlank { "PostPilot Campaign" },
+                                                    campaign.name.ifBlank { s.shareCampaignFallback },
                                                     ContentLibraryHelper.formatCampaignExport(campaign)
                                                 )
                                             },
@@ -441,8 +443,8 @@ fun ContentLibraryScreen(
         AlertDialog(
             onDismissRequest = { deletingPost = null },
             containerColor = colors.surface,
-            title = { Text("Delete saved post?", color = colors.textPrimary) },
-            text = { Text("\"${postToDelete.topic}\" will be permanently deleted from Firestore.", color = colors.textSecondary) },
+            title = { Text(s.deletePostTitle, color = colors.textPrimary) },
+            text = { Text(String.format(s.deletePostBodyFmt, postToDelete.topic), color = colors.textSecondary) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -450,12 +452,12 @@ fun ContentLibraryScreen(
                         deletingPost = null
                     }
                 ) {
-                    Text("Delete", color = colors.error)
+                    Text(appStrings.delete, color = colors.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deletingPost = null }) {
-                    Text("Cancel", color = colors.textSecondary)
+                    Text(appStrings.cancel, color = colors.textSecondary)
                 }
             }
         )
@@ -466,8 +468,8 @@ fun ContentLibraryScreen(
         AlertDialog(
             onDismissRequest = { deletingCampaign = null },
             containerColor = colors.surface,
-            title = { Text("Delete campaign?", color = colors.textPrimary) },
-            text = { Text("\"${campaignToDelete.name}\" will be permanently deleted from Firestore.", color = colors.textSecondary) },
+            title = { Text(s.deleteCampaignTitle, color = colors.textPrimary) },
+            text = { Text(String.format(s.deleteCampaignBodyFmt, campaignToDelete.name), color = colors.textSecondary) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -475,12 +477,12 @@ fun ContentLibraryScreen(
                         deletingCampaign = null
                     }
                 ) {
-                    Text("Delete", color = colors.error)
+                    Text(appStrings.delete, color = colors.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deletingCampaign = null }) {
-                    Text("Cancel", color = colors.textSecondary)
+                    Text(appStrings.cancel, color = colors.textSecondary)
                 }
             }
         )
@@ -524,6 +526,7 @@ private fun LibraryPostCard(
     onDelete: () -> Unit
 ) {
     val s = LocalStudioStrings.current
+    val appStrings = LocalAppStrings.current
     val colors = PostPilotTheme.colors
     val status = ContentStatus.fromKey(post.status)
     val (statusLabel, statusBg, statusFg) = when (status) {
@@ -570,7 +573,7 @@ private fun LibraryPostCard(
                 }
             }
             Text(
-                text = post.topic.ifBlank { "Untitled Post" },
+                text = post.topic.ifBlank { appStrings.untitledPost },
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary,
                 fontWeight = FontWeight.SemiBold,
@@ -612,7 +615,7 @@ private fun LibraryPostCard(
                     IconButton(onClick = onCopy) {
                         Icon(
                             imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = "Copy",
+                            contentDescription = s.copyActionLabel,
                             tint = colors.primary,
                             modifier = Modifier.size(18.dp)
                         )
@@ -630,7 +633,7 @@ private fun LibraryPostCard(
                     IconButton(onClick = onEdit) {
                         Icon(
                             imageVector = Icons.Rounded.Edit,
-                            contentDescription = "Edit post",
+                            contentDescription = s.editPostDesc,
                             tint = colors.primary,
                             modifier = Modifier.size(18.dp)
                         )
@@ -638,7 +641,7 @@ private fun LibraryPostCard(
                     IconButton(onClick = onDelete) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Delete post",
+                            contentDescription = s.deletePostDesc,
                             tint = colors.error,
                             modifier = Modifier.size(18.dp)
                         )
@@ -686,7 +689,7 @@ private fun LibraryCampaignCard(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = campaign.name.ifBlank { "Campaign Plan" },
+                            text = campaign.name.ifBlank { s.campaignPlanFallback },
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.textPrimary,
                             fontWeight = FontWeight.SemiBold,
@@ -694,7 +697,8 @@ private fun LibraryCampaignCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${campaign.durationDays}-Day Plan${if (!brandName.isNullOrBlank()) " · $brandName" else ""}",
+                            text = String.format(s.campaignPlanBadgeFmt, campaign.durationDays) +
+                                if (!brandName.isNullOrBlank()) " · $brandName" else "",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.primary
                         )
@@ -703,7 +707,7 @@ private fun LibraryCampaignCard(
                 IconButton(onClick = { expanded = !expanded }) {
                     Icon(
                         imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = if (expanded) "Collapse" else "Expand",
+                        contentDescription = if (expanded) s.collapseLabel else s.expandLabel,
                         tint = colors.primary
                     )
                 }
@@ -733,7 +737,7 @@ private fun LibraryCampaignCard(
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
-                                text = "Day $day: $title ($plat)",
+                                text = "${String.format(s.campaignDayLabelFmt, day, title)} ($plat)",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.primary,
                                 fontWeight = FontWeight.SemiBold
@@ -771,7 +775,7 @@ private fun LibraryCampaignCard(
                     IconButton(onClick = onCopy) {
                         Icon(
                             imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = "Copy campaign",
+                            contentDescription = s.copyCampaignDesc,
                             tint = colors.primary,
                             modifier = Modifier.size(18.dp)
                         )
@@ -779,7 +783,7 @@ private fun LibraryCampaignCard(
                     IconButton(onClick = onShare) {
                         Icon(
                             imageVector = Icons.Rounded.Share,
-                            contentDescription = "Share campaign",
+                            contentDescription = s.shareCampaignDesc,
                             tint = colors.gold,
                             modifier = Modifier.size(18.dp)
                         )
@@ -788,7 +792,7 @@ private fun LibraryCampaignCard(
                 IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Delete campaign",
+                        contentDescription = s.deleteCampaignDesc,
                         tint = colors.error,
                         modifier = Modifier.size(18.dp)
                     )

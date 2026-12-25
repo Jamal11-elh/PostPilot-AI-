@@ -88,7 +88,7 @@ fun CampaignGeneratorSection(
             productOrService = productOrService.trim(),
             durationDays = durationDays.coerceIn(3, 14),
             audience = audience.trim().ifEmpty { activeBrand?.audience.orEmpty() },
-            tone = tone.trim().ifEmpty { activeBrand?.toneOfVoice ?: "Inspiring & confident" },
+            tone = tone.trim().ifEmpty { activeBrand?.toneOfVoice ?: s.defaultCampaignToneFallback },
             language = selectedLanguage.code
         )
     }
@@ -145,7 +145,7 @@ fun CampaignGeneratorSection(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "$durationDays days (3–14 recommended)",
+                            text = s.campaignDaysRecommendedFmt.format(durationDays),
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.primary
                         )
@@ -158,7 +158,7 @@ fun CampaignGeneratorSection(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Remove,
-                                contentDescription = "Decrease days",
+                                contentDescription = s.campaignDecreaseDays,
                                 tint = if (durationDays > 3) colors.primary else colors.textMuted
                             )
                         }
@@ -176,7 +176,7 @@ fun CampaignGeneratorSection(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
-                                contentDescription = "Increase days",
+                                contentDescription = s.campaignIncreaseDays,
                                 tint = if (durationDays < 14) colors.primary else colors.textMuted
                             )
                         }
@@ -199,7 +199,7 @@ fun CampaignGeneratorSection(
                         if (validationError != null) validationError = null
                     },
                     label = s.campaignObjectiveLabel,
-                    placeholder = "e.g., Launch our summer collection & drive waitlist sign-ups",
+                    placeholder = s.campaignObjectivePlaceholder,
                     testTag = "campaign_objective_input"
                 )
 
@@ -210,7 +210,7 @@ fun CampaignGeneratorSection(
                         if (validationError != null) validationError = null
                     },
                     label = "${s.productLabel} *",
-                    placeholder = "e.g., Organic linen resort wear capsule",
+                    placeholder = s.campaignProductPlaceholder,
                     testTag = "campaign_product_input"
                 )
 
@@ -222,7 +222,7 @@ fun CampaignGeneratorSection(
                         value = audience,
                         onValueChange = { audience = it },
                         label = s.audienceLabel,
-                        placeholder = "e.g., Conscious travelers",
+                        placeholder = s.campaignAudiencePlaceholder,
                         modifier = Modifier.weight(1f),
                         testTag = "campaign_audience_input"
                     )
@@ -230,7 +230,7 @@ fun CampaignGeneratorSection(
                         value = tone,
                         onValueChange = { tone = it },
                         label = s.toneLabel,
-                        placeholder = "e.g., Warm & modern",
+                        placeholder = s.campaignTonePlaceholder,
                         modifier = Modifier.weight(1f),
                         testTag = "campaign_tone_input"
                     )
@@ -250,7 +250,7 @@ fun CampaignGeneratorSection(
                     isLoading = campaignState is UiState.Loading,
                     onClick = {
                         if (objective.isBlank() || productOrService.isBlank()) {
-                            validationError = "Please enter both an objective and a product or service."
+                            validationError = s.campaignValidationError
                         } else {
                             validationError = null
                             onGenerate(buildRequest())
@@ -267,8 +267,8 @@ fun CampaignGeneratorSection(
         when (campaignState) {
             is UiState.Loading -> {
                 StudioGeneratingCard(
-                    title = "Architecting your $durationDays-day rollout",
-                    subtitle = "Sequencing teasers, value drops, proof & CTAs across platforms..."
+                    title = s.campaignLoadingTitleFmt.format(durationDays),
+                    subtitle = s.campaignLoadingSubtitle
                 )
             }
             is UiState.Error -> {
@@ -298,20 +298,20 @@ fun CampaignGeneratorSection(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 StatusBadge(
-                                    label = "${result.durationDays}-Day Plan",
+                                    label = s.campaignPlanBadgeFmt.format(result.durationDays),
                                     containerColor = colors.goldSoft,
                                     contentColor = colors.gold
                                 )
                                 if (savedCampaignId != null) {
                                     StatusBadge(
-                                        label = "Saved",
+                                        label = s.savedBadge,
                                         containerColor = colors.successSoft,
                                         contentColor = colors.success
                                     )
                                 }
                             }
                             Text(
-                                text = result.name.ifBlank { "Custom Campaign Plan" },
+                                text = result.name.ifBlank { s.campaignPlanFallback },
                                 style = MaterialTheme.typography.titleLarge,
                                 color = colors.textPrimary,
                                 fontWeight = FontWeight.SemiBold
@@ -340,15 +340,15 @@ fun CampaignGeneratorSection(
                             plan = day,
                             onCopy = {
                                 val text = buildString {
-                                    appendLine("Day ${day.day}: ${day.title} (${day.platform.uppercase()})")
-                                    if (day.idea.isNotBlank()) appendLine("Idea: ${day.idea}")
+                                    appendLine("${s.campaignDayLabelFmt.format(day.day)}: ${day.title} (${day.platform.uppercase()})")
+                                    if (day.idea.isNotBlank()) appendLine("${s.campaignIdeaPrefix}: ${day.idea}")
                                     appendLine()
                                     appendLine(day.caption)
-                                    if (day.callToAction.isNotBlank()) appendLine().appendLine("CTA: ${day.callToAction}")
-                                    if (day.visualDirection.isNotBlank()) appendLine("Visual: ${day.visualDirection}")
+                                    if (day.callToAction.isNotBlank()) appendLine().appendLine("${s.campaignCtaPrefix}: ${day.callToAction}")
+                                    if (day.visualDirection.isNotBlank()) appendLine("${s.campaignVisualPrefix}: ${day.visualDirection}")
                                 }.trim()
                                 clipboard.setText(AnnotatedString(text))
-                                onCopyToast("Day ${day.day} plan copied.")
+                                onCopyToast(s.copiedFmt.format(s.campaignDayLabelFmt.format(day.day)))
                             }
                         )
                     }
@@ -364,6 +364,7 @@ private fun CampaignDayCard(
     onCopy: () -> Unit
 ) {
     val colors = PostPilotTheme.colors
+    val s = LocalStudioStrings.current
     GlassCard(
         cornerRadius = 18.dp,
         contentPadding = PaddingValues(16.dp),
@@ -388,7 +389,7 @@ private fun CampaignDayCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "D${plan.day}",
+                            text = "${s.campaignDayShortPrefix}${plan.day}",
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.onPrimary,
                             fontWeight = FontWeight.Bold
@@ -396,7 +397,7 @@ private fun CampaignDayCard(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = plan.title.ifBlank { "Day ${plan.day}" },
+                            text = plan.title.ifBlank { s.campaignDayLabelFmt.format(plan.day) },
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.textPrimary,
                             fontWeight = FontWeight.SemiBold
@@ -419,7 +420,7 @@ private fun CampaignDayCard(
                 IconButton(onClick = onCopy) {
                     Icon(
                         imageVector = Icons.Rounded.ContentCopy,
-                        contentDescription = "Copy day ${plan.day}",
+                        contentDescription = s.copyTargetFmt.format(s.campaignDayLabelFmt.format(plan.day)),
                         tint = colors.primary,
                         modifier = Modifier.size(18.dp)
                     )
@@ -443,7 +444,7 @@ private fun CampaignDayCard(
             }
             if (plan.callToAction.isNotBlank()) {
                 Text(
-                    text = "CTA: ${plan.callToAction}",
+                    text = "${s.campaignCtaPrefix}: ${plan.callToAction}",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.success,
                     fontWeight = FontWeight.Medium
@@ -451,7 +452,7 @@ private fun CampaignDayCard(
             }
             if (plan.visualDirection.isNotBlank()) {
                 Text(
-                    text = "Visual: ${plan.visualDirection}",
+                    text = "${s.campaignVisualPrefix}: ${plan.visualDirection}",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary
                 )
