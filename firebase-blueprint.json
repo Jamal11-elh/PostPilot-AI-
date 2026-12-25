@@ -1,0 +1,191 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Platform-independent user profile and workspace preferences shared by Android and future Web clients.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID owning this document." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "email": { "type": "string", "description": "User email address from Google Sign-In (owner-only PII)." },
+        "preferredLocale": { "type": "string", "enum": ["en", "fr", "es", "ar"], "description": "UI language code." },
+        "activeBrandId": { "type": "string", "description": "Currently selected brand profile document ID." },
+        "onboardingCompleted": { "type": "boolean", "description": "Whether initial onboarding wizard was completed." },
+        "jobTitle": { "type": "string", "description": "Optional user role or job title." },
+        "companyName": { "type": "string", "description": "Optional company or studio name." },
+        "bio": { "type": "string", "description": "Optional short profile bio." },
+        "website": { "type": "string", "description": "Optional website or portfolio URL." },
+        "socialHandle": { "type": "string", "description": "Optional primary social handle." },
+        "location": { "type": "string", "description": "Optional city or country." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "displayName", "preferredLocale", "onboardingCompleted", "createdAt", "updatedAt"]
+    },
+    "Business": {
+      "title": "Business",
+      "description": "Onboarding business summary and international targeting details.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "businessName": { "type": "string", "description": "Name of the business." },
+        "category": { "type": "string", "description": "Industry or business category." },
+        "website": { "type": "string", "description": "Optional business website URL." },
+        "targetAudience": { "type": "string", "description": "Primary target customer description." },
+        "targetCountry": { "type": "string", "description": "Primary target country or market." },
+        "preferredLanguage": { "type": "string", "enum": ["en", "fr", "es", "ar"], "description": "Default marketing language." },
+        "brandPersonality": { "type": "string", "description": "Core brand voice personality." },
+        "marketingGoals": { "type": "array", "description": "Bounded list of selected marketing goals (max 10)." },
+        "platforms": { "type": "array", "description": "Bounded list of target social platforms (max 10)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "businessName", "category", "targetAudience", "targetCountry", "preferredLanguage", "brandPersonality", "marketingGoals", "platforms", "createdAt", "updatedAt"]
+    },
+    "BrandProfile": {
+      "title": "BrandProfile",
+      "description": "Reusable brand identity guiding AI copy generation across Android and Web.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "businessName": { "type": "string", "description": "Brand or business name." },
+        "description": { "type": "string", "description": "Brand overview and value proposition." },
+        "audience": { "type": "string", "description": "Target audience segment." },
+        "toneOfVoice": { "type": "string", "description": "Desired writing tone." },
+        "preferredLanguage": { "type": "string", "enum": ["en", "fr", "es", "ar"], "description": "Default output language." },
+        "guidelines": { "type": "string", "description": "Editorial and formatting guidelines." },
+        "wordsToUse": { "type": "array", "description": "Preferred brand terms (max 30)." },
+        "wordsToAvoid": { "type": "array", "description": "Disallowed brand terms (max 30)." },
+        "logoStoragePath": { "type": "string", "description": "Optional future Firebase Storage object path (no local device URIs)." },
+        "visualReferenceNote": { "type": "string", "description": "Optional text note describing brand visual style." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "businessName", "description", "audience", "toneOfVoice", "preferredLanguage", "guidelines", "wordsToUse", "wordsToAvoid", "createdAt", "updatedAt"]
+    },
+    "GeneratedContent": {
+      "title": "GeneratedContent",
+      "description": "Saved AI-generated marketing post or script (Phase 2).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "brandId": { "type": "string" },
+        "campaignId": { "type": "string" },
+        "platform": { "type": "string", "enum": ["instagram", "facebook", "tiktok", "linkedin", "x", "pinterest"] },
+        "format": { "type": "string" },
+        "topic": { "type": "string" },
+        "hook": { "type": "string" },
+        "mainCaption": { "type": "string" },
+        "alternativeCaption": { "type": "string" },
+        "callToAction": { "type": "string" },
+        "hashtags": { "type": "array" },
+        "visualConcept": { "type": "string" },
+        "language": { "type": "string", "enum": ["en", "fr", "es", "ar"] },
+        "status": { "type": "string", "enum": ["draft", "ready", "planned"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "platform", "format", "topic", "hook", "mainCaption", "alternativeCaption", "callToAction", "hashtags", "visualConcept", "language", "status", "createdAt", "updatedAt"]
+    },
+    "Campaign": {
+      "title": "Campaign",
+      "description": "7-day structured marketing campaign (Phase 3).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "brandId": { "type": "string" },
+        "name": { "type": "string" },
+        "objective": { "type": "string" },
+        "productOrService": { "type": "string" },
+        "audience": { "type": "string" },
+        "tone": { "type": "string" },
+        "concept": { "type": "string" },
+        "durationDays": { "type": "integer" },
+        "dailyPlan": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "objective", "productOrService", "audience", "tone", "concept", "durationDays", "dailyPlan", "createdAt", "updatedAt"]
+    },
+    "CalendarPost": {
+      "title": "CalendarPost",
+      "description": "Internal planning draft on the content calendar (Phase 3).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "caption": { "type": "string" },
+        "platform": { "type": "string", "enum": ["instagram", "facebook", "tiktok", "linkedin", "x", "pinterest"] },
+        "plannedDate": { "type": "string", "description": "ISO date YYYY-MM-DD." },
+        "status": { "type": "string", "enum": ["draft", "planned", "ready"] },
+        "linkedContentId": { "type": "string" },
+        "linkedCampaignId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "caption", "platform", "plannedDate", "status", "createdAt", "updatedAt"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Entitlement state. Client may only initialize free tier preview; upgrades require trusted Cloud Functions backend.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "tier": { "type": "string", "enum": ["free", "creator", "growth", "agency"] },
+        "billingMode": { "type": "string", "enum": ["dev_preview", "production"] },
+        "monthlyQuota": { "type": "integer" },
+        "brandLimit": { "type": "integer" },
+        "periodKey": { "type": "string", "description": "YYYY-MM billing period." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "tier", "billingMode", "monthlyQuota", "brandLimit", "periodKey", "createdAt", "updatedAt"]
+    },
+    "UsageRecord": {
+      "title": "UsageRecord",
+      "description": "Server-authoritative monthly AI generation usage counter (read-only to clients; mutated by trusted Cloud Functions backend).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "periodKey": { "type": "string", "description": "YYYY-MM period identifier." },
+        "generationsUsed": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "periodKey", "generationsUsed", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Per-user account metadata and preferences."
+    },
+    "/users/{userId}/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/Business" },
+      "description": "User-owned business onboarding records."
+    },
+    "/users/{userId}/brandProfiles/{brandId}": {
+      "schema": { "$ref": "#/entities/BrandProfile" },
+      "description": "User-owned brand identity profiles."
+    },
+    "/users/{userId}/generatedContent/{contentId}": {
+      "schema": { "$ref": "#/entities/GeneratedContent" },
+      "description": "Saved AI-generated marketing content."
+    },
+    "/users/{userId}/campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/Campaign" },
+      "description": "Saved 7-day marketing campaigns."
+    },
+    "/users/{userId}/calendarPosts/{postId}": {
+      "schema": { "$ref": "#/entities/CalendarPost" },
+      "description": "Internal content calendar planning posts."
+    },
+    "/users/{userId}/subscriptions/{subscriptionId}": {
+      "schema": { "$ref": "#/entities/Subscription" },
+      "description": "Subscription tier entitlement record (only 'current' initialized as free by client; upgrades reserved for server)."
+    },
+    "/users/{userId}/usageRecords/{periodKey}": {
+      "schema": { "$ref": "#/entities/UsageRecord" },
+      "description": "Server-authoritative monthly AI usage records (read-only to clients)."
+    }
+  }
+}

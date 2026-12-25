@@ -1,0 +1,609 @@
+package com.example.ui.create
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.BookmarkAdded
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Tag
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.core.localization.AppLocale
+import com.example.core.localization.LocalStudioStrings
+import com.example.core.model.BrandProfile
+import com.example.core.model.ContentFormat
+import com.example.core.model.ContentRequest
+import com.example.core.model.GeneratedPostResult
+import com.example.core.model.SocialPlatform
+import com.example.core.model.UiState
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GradientPrimaryButton
+import com.example.ui.components.IconSquircle
+import com.example.ui.components.StatusBadge
+import com.example.ui.theme.PostPilotTheme
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PostGeneratorSection(
+    activeBrand: BrandProfile?,
+    defaultLocale: AppLocale,
+    postState: UiState<GeneratedPostResult?>,
+    generationVersion: Int,
+    savedPostId: String?,
+    isSaving: Boolean,
+    lastRequest: ContentRequest?,
+    onGenerate: (ContentRequest) -> Unit,
+    onUpdateDraft: (GeneratedPostResult) -> Unit,
+    onSave: (ContentRequest, GeneratedPostResult) -> Unit,
+    onCopyToast: (String) -> Unit
+) {
+    val clipboard = LocalClipboardManager.current
+    val s = LocalStudioStrings.current
+    val colors = PostPilotTheme.colors
+
+    var selectedPlatform by rememberSaveable { mutableStateOf(SocialPlatform.INSTAGRAM) }
+    var selectedFormat by rememberSaveable { mutableStateOf(ContentFormat.PROMOTIONAL) }
+    var selectedLanguage by rememberSaveable(activeBrand?.id) {
+        mutableStateOf(AppLocale.fromCode(activeBrand?.preferredLanguage ?: defaultLocale.code))
+    }
+    var topic by rememberSaveable { mutableStateOf("") }
+    var productOrService by rememberSaveable { mutableStateOf("") }
+    var audience by rememberSaveable(activeBrand?.id) { mutableStateOf(activeBrand?.audience.orEmpty()) }
+    var tone by rememberSaveable(activeBrand?.id) { mutableStateOf(activeBrand?.toneOfVoice.orEmpty()) }
+    var objective by rememberSaveable { mutableStateOf("") }
+    var callToAction by rememberSaveable { mutableStateOf("") }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    val buildRequest: () -> ContentRequest = {
+        ContentRequest(
+            platform = selectedPlatform,
+            format = selectedFormat,
+            topic = topic.trim(),
+            productOrService = productOrService.trim(),
+            audience = audience.trim().ifEmpty { activeBrand?.audience.orEmpty() },
+            tone = tone.trim().ifEmpty { activeBrand?.toneOfVoice ?: "Clear, warm, engaging" },
+            language = selectedLanguage.code,
+            objective = objective.trim(),
+            callToAction = callToAction.trim()
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // Input Composer Card
+        GlassCard(
+            cornerRadius = 22.dp,
+            contentPadding = PaddingValues(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    IconSquircle(
+                        icon = Icons.Rounded.AutoAwesome,
+                        tint = colors.gold,
+                        containerColor = colors.goldSoft,
+                        size = 38.dp
+                    )
+                    Column {
+                        Text(
+                            text = s.postTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = s.postSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary
+                        )
+                    }
+                }
+
+                StudioChipSelector(
+                    label = s.platformLabel,
+                    items = SocialPlatform.entries,
+                    selectedItem = selectedPlatform,
+                    itemLabel = { it.label },
+                    onSelect = { selectedPlatform = it },
+                    tagPrefix = "post_platform"
+                )
+
+                StudioChipSelector(
+                    label = s.formatLabel,
+                    items = ContentFormat.entries,
+                    selectedItem = selectedFormat,
+                    itemLabel = { it.label },
+                    onSelect = { selectedFormat = it },
+                    tagPrefix = "post_format"
+                )
+
+                StudioChipSelector(
+                    label = s.outputLanguageLabel,
+                    items = AppLocale.entries,
+                    selectedItem = selectedLanguage,
+                    itemLabel = { it.nativeLabel },
+                    onSelect = { selectedLanguage = it },
+                    tagPrefix = "post_lang"
+                )
+
+                StudioTextField(
+                    value = topic,
+                    onValueChange = {
+                        topic = it
+                        if (validationError != null) validationError = null
+                    },
+                    label = s.topicLabel,
+                    placeholder = "e.g., Weekend flash sale on ceramic pour-over kits",
+                    testTag = "post_topic_input"
+                )
+
+                StudioTextField(
+                    value = productOrService,
+                    onValueChange = { productOrService = it },
+                    label = s.productLabel,
+                    placeholder = "e.g., Handcrafted stoneware coffee dripper",
+                    testTag = "post_product_input"
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    StudioTextField(
+                        value = audience,
+                        onValueChange = { audience = it },
+                        label = s.audienceLabel,
+                        placeholder = "e.g., Home brewers",
+                        modifier = Modifier.weight(1f),
+                        testTag = "post_audience_input"
+                    )
+                    StudioTextField(
+                        value = tone,
+                        onValueChange = { tone = it },
+                        label = s.toneLabel,
+                        placeholder = "e.g., Editorial",
+                        modifier = Modifier.weight(1f),
+                        testTag = "post_tone_input"
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    StudioTextField(
+                        value = objective,
+                        onValueChange = { objective = it },
+                        label = s.objectiveLabel,
+                        placeholder = "e.g., Drive saves",
+                        modifier = Modifier.weight(1f),
+                        testTag = "post_objective_input"
+                    )
+                    StudioTextField(
+                        value = callToAction,
+                        onValueChange = { callToAction = it },
+                        label = s.ctaLabel,
+                        placeholder = "e.g., Link in bio",
+                        modifier = Modifier.weight(1f),
+                        testTag = "post_cta_input"
+                    )
+                }
+
+                if (validationError != null) {
+                    Text(
+                        text = validationError.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                GradientPrimaryButton(
+                    text = if (postState is UiState.Loading) s.generating else s.generatePost,
+                    leadingIcon = Icons.Rounded.AutoAwesome,
+                    isLoading = postState is UiState.Loading,
+                    onClick = {
+                        if (topic.isBlank() && productOrService.isBlank()) {
+                            validationError = "Enter a topic or product/service to generate tailored copy."
+                        } else {
+                            validationError = null
+                            onGenerate(buildRequest())
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("generate_post_button")
+                )
+            }
+        }
+
+        // State Output Area
+        when (postState) {
+            is UiState.Loading -> {
+                StudioGeneratingCard(
+                    title = "Crafting ${selectedPlatform.label} copy",
+                    subtitle = "Applying ${activeBrand?.businessName ?: "PostPilot"} voice rules via Firebase AI Logic..."
+                )
+            }
+            is UiState.Error -> {
+                StudioErrorCard(
+                    message = postState.message,
+                    onRetry = {
+                        val req = lastRequest ?: buildRequest()
+                        onGenerate(req)
+                    }
+                )
+            }
+            is UiState.Success -> {
+                val result = postState.data
+                if (result != null) {
+                    val activeRequest = lastRequest ?: buildRequest()
+                    // Keyed on generationVersion so editing hashtags never resets cursor/spaces mid-typing
+                    var hashtagText by remember(generationVersion) {
+                        mutableStateOf(result.hashtags.joinToString(" "))
+                    }
+
+                    // Header bar with status + Regenerate & Save
+                    GlassCard(
+                        highlighted = false,
+                        cornerRadius = 20.dp,
+                        contentPadding = PaddingValues(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    StatusBadge(
+                                        label = activeRequest.platform.label,
+                                        containerColor = colors.primarySoft,
+                                        contentColor = colors.primary
+                                    )
+                                    StatusBadge(
+                                        label = activeRequest.format.label,
+                                        containerColor = colors.goldSoft,
+                                        contentColor = colors.gold
+                                    )
+                                }
+                                if (savedPostId != null) {
+                                    StatusBadge(
+                                        label = s.savedBadge,
+                                        containerColor = colors.successSoft,
+                                        contentColor = colors.success
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { onGenerate(activeRequest) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, colors.borderStrong),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("regenerate_post_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(s.regenerate)
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        val fullCopy = buildString {
+                                            if (result.hook.isNotBlank()) appendLine(result.hook).appendLine()
+                                            appendLine(result.mainCaption)
+                                            if (result.callToAction.isNotBlank()) appendLine().appendLine(result.callToAction)
+                                            if (result.hashtags.isNotEmpty()) appendLine().appendLine(result.hashtags.joinToString(" "))
+                                        }.trim()
+                                        clipboard.setText(AnnotatedString(fullCopy))
+                                        onCopyToast("Full post copied to clipboard.")
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.55f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("copy_full_post_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ContentCopy,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(s.copyAll)
+                                }
+                            }
+
+                            GradientPrimaryButton(
+                                text = if (savedPostId != null) s.savedToFirestore else s.saveDraft,
+                                leadingIcon = if (savedPostId != null) Icons.Rounded.BookmarkAdded else Icons.Rounded.BookmarkBorder,
+                                isLoading = isSaving,
+                                enabled = !isSaving && savedPostId == null,
+                                onClick = { onSave(activeRequest, result) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("save_post_button")
+                            )
+                        }
+                    }
+
+                    // Editable structured cards
+                    EditableOutputCard(
+                        title = "Hook",
+                        icon = Icons.Rounded.Bolt,
+                        accent = colors.gold,
+                        accentContainer = colors.goldSoft,
+                        value = result.hook,
+                        singleLine = false,
+                        minLines = 2,
+                        onValueChange = { onUpdateDraft(result.copy(hook = it)) },
+                        onCopy = {
+                            clipboard.setText(AnnotatedString(result.hook))
+                            onCopyToast("Hook copied.")
+                        }
+                    )
+
+                    EditableOutputCard(
+                        title = "Main Caption",
+                        icon = Icons.Rounded.Description,
+                        accent = colors.primary,
+                        accentContainer = colors.primarySoft,
+                        value = result.mainCaption,
+                        singleLine = false,
+                        minLines = 4,
+                        onValueChange = { onUpdateDraft(result.copy(mainCaption = it)) },
+                        onCopy = {
+                            clipboard.setText(AnnotatedString(result.mainCaption))
+                            onCopyToast("Main caption copied.")
+                        }
+                    )
+
+                    EditableOutputCard(
+                        title = "Alternative Caption",
+                        icon = Icons.Rounded.AutoAwesome,
+                        accent = colors.primary,
+                        accentContainer = colors.primarySoft,
+                        value = result.alternativeCaption,
+                        singleLine = false,
+                        minLines = 3,
+                        onValueChange = { onUpdateDraft(result.copy(alternativeCaption = it)) },
+                        onCopy = {
+                            clipboard.setText(AnnotatedString(result.alternativeCaption))
+                            onCopyToast("Alternative caption copied.")
+                        }
+                    )
+
+                    EditableOutputCard(
+                        title = "Call to Action",
+                        icon = Icons.Rounded.Campaign,
+                        accent = colors.success,
+                        accentContainer = colors.successSoft,
+                        value = result.callToAction,
+                        singleLine = false,
+                        minLines = 2,
+                        onValueChange = { onUpdateDraft(result.copy(callToAction = it)) },
+                        onCopy = {
+                            clipboard.setText(AnnotatedString(result.callToAction))
+                            onCopyToast("CTA copied.")
+                        }
+                    )
+
+                    // Hashtags Card with chips + editable input
+                    GlassCard(
+                        cornerRadius = 18.dp,
+                        contentPadding = PaddingValues(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconSquircle(
+                                        icon = Icons.Rounded.Tag,
+                                        tint = colors.gold,
+                                        containerColor = colors.goldSoft,
+                                        size = 32.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = "Hashtags",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = colors.textPrimary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        clipboard.setText(AnnotatedString(result.hashtags.joinToString(" ")))
+                                        onCopyToast("Hashtags copied.")
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ContentCopy,
+                                        contentDescription = "Copy hashtags",
+                                        tint = colors.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            if (result.hashtags.isNotEmpty()) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    result.hashtags.forEach { tag ->
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = colors.elevatedSurface,
+                                            border = BorderStroke(1.dp, colors.border)
+                                        ) {
+                                            Text(
+                                                text = if (tag.startsWith("#")) tag else "#$tag",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.primary,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            StudioTextField(
+                                value = hashtagText,
+                                onValueChange = { raw ->
+                                    hashtagText = raw
+                                    val parsed = raw.split(Regex("[\\s,]+"))
+                                        .map { it.trim() }
+                                        .filter { it.isNotEmpty() }
+                                        .map { if (it.startsWith("#")) it else "#$it" }
+                                        .distinct()
+                                        .take(30)
+                                    onUpdateDraft(result.copy(hashtags = parsed))
+                                },
+                                label = "Edit hashtags (space or comma separated)",
+                                placeholder = "#Brand #Launch",
+                                singleLine = false,
+                                minLines = 2
+                            )
+                        }
+                    }
+
+                    EditableOutputCard(
+                        title = "Suggested Visual Concept",
+                        icon = Icons.Rounded.Image,
+                        accent = colors.gold,
+                        accentContainer = colors.goldSoft,
+                        value = result.visualConcept,
+                        singleLine = false,
+                        minLines = 3,
+                        onValueChange = { onUpdateDraft(result.copy(visualConcept = it)) },
+                        onCopy = {
+                            clipboard.setText(AnnotatedString(result.visualConcept))
+                            onCopyToast("Visual concept copied.")
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditableOutputCard(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: Color,
+    accentContainer: Color,
+    value: String,
+    singleLine: Boolean,
+    minLines: Int,
+    onValueChange: (String) -> Unit,
+    onCopy: () -> Unit
+) {
+    val colors = PostPilotTheme.colors
+    GlassCard(
+        cornerRadius = 18.dp,
+        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconSquircle(
+                        icon = icon,
+                        tint = accent,
+                        containerColor = accentContainer,
+                        size = 32.dp
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                IconButton(onClick = onCopy) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = "Copy $title",
+                        tint = colors.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            StudioTextField(
+                value = value,
+                onValueChange = onValueChange,
+                label = "Edit $title",
+                placeholder = "",
+                singleLine = singleLine,
+                minLines = minLines,
+                maxLines = 8
+            )
+        }
+    }
+}
