@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.core.data.FirebaseMediaStorageRepository
 import com.example.core.data.PostPilotRepository
 import com.example.core.data.attemptAutoSignIn
 import com.example.core.data.clearSavedCredentialState
@@ -82,6 +83,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -265,8 +267,8 @@ private fun AuthenticatedWorkspace(
     val avatarStore = remember(context) { ProfileAvatarStore(context.applicationContext) }
     val authPrefs = remember(context) { AuthSessionPreferences(context.applicationContext) }
     val avatarState by avatarStore.observeAvatar(uid).collectAsStateWithLifecycle(initialValue = LocalAvatarState())
+    val brandLogoLocalCache by avatarStore.observeBrandLogos(uid).collectAsStateWithLifecycle(initialValue = emptyMap())
     var showEditProfileDialog by remember { mutableStateOf(false) }
-    var isUpdatingPhoto by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var isDeletingAccount by remember { mutableStateOf(false) }
     var deleteAccountError by remember { mutableStateOf<String?>(null) }
@@ -277,20 +279,27 @@ private fun AuthenticatedWorkspace(
             initializer {
                 val db = FirebaseFirestore.getInstance(databaseId)
                 val repo = PostPilotRepository(db)
+                val storageRepo = FirebaseMediaStorageRepository(
+                    storage = FirebaseStorage.getInstance(),
+                    auth = Firebase.auth
+                )
                 PostPilotViewModel(
                     uid = uid,
                     displayName = displayName,
                     email = email,
                     initialLocale = selectedLocale,
                     repository = repo,
-                    initialStrings = strings
+                    initialStrings = strings,
+                    mediaStorageRepository = storageRepo,
+                    localImageCache = avatarStore,
+                    initialProfileStrings = profileStrings
                 )
             }
         }
     )
 
-    LaunchedEffect(strings) {
-        viewModel.updateStrings(strings)
+    LaunchedEffect(strings, profileStrings) {
+        viewModel.updateStrings(strings, profileStrings)
     }
 
     val accountState by viewModel.accountState.collectAsStateWithLifecycle()
@@ -303,6 +312,8 @@ private fun AuthenticatedWorkspace(
     val initError by viewModel.initError.collectAsStateWithLifecycle()
     val actionMessage by viewModel.actionMessage.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
+    val avatarUploadState by viewModel.avatarUploadState.collectAsStateWithLifecycle()
+    val brandLogoUploadStates by viewModel.brandLogoUploadStates.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(actionMessage) {
@@ -375,7 +386,9 @@ private fun AuthenticatedWorkspace(
                         AppDestination.DASHBOARD -> DashboardScreen(
                             displayName = account.displayName.ifBlank { displayName },
                             avatarState = avatarState,
+                            avatarUrl = account.avatarUrl,
                             activeBrand = activeBrand,
+                            activeBrandLogoState = activeBrand?.id?.let { brandLogoLocalCache[it] },
                             brandCount = brands.size,
                             savedPostsCount = allPosts.size,
                             campaignsCount = allCampaigns.size,
@@ -395,6 +408,7 @@ private fun AuthenticatedWorkspace(
                             uid = uid,
                             databaseId = databaseId,
                             activeBrand = activeBrand,
+                            activeBrandLogoState = activeBrand?.id?.let { brandLogoLocalCache[it] },
                             subscription = subscription,
                             usage = usage,
                             selectedLocale = selectedLocale,
@@ -449,6 +463,9 @@ private fun AuthenticatedWorkspace(
                             fallbackDisplayName = displayName,
                             email = email ?: account.email,
                             avatarState = avatarState,
+                            avatarUploadState = avatarUploadState,
+                            brandLogoLocalCache = brandLogoLocalCache,
+                            brandLogoUploadStates = brandLogoUploadStates,
                             brands = brands,
                             activeBrandId = account.activeBrandId,
                             subscription = subscription,
@@ -469,6 +486,18 @@ private fun AuthenticatedWorkspace(
                             onDeleteBrand = { id, nextActive ->
                                 viewModel.deleteBrand(id, nextActive)
                             },
+                            onUploadBrandLogo = { brandId, jpegBytes ->
+                                viewModel.uploadBrandLogo(brandId, jpegBytes)
+                            },
+                            onRemoveBrandLogo = { brandId ->
+                                viewModel.removeBrandLogo(brandId)
+                            },
+                            onDismissBrandLogoError = { brandId ->
+                                viewModel.clearBrandLogoUploadState(brandId)
+                            },
+                            onMediaError = { msg ->
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            },
                             onSignOut = onSignOut,
                             onDeleteAccount = {
                                 deleteAccountError = null
@@ -485,30 +514,19 @@ private fun AuthenticatedWorkspace(
                         email = email ?: account.email,
                         fallbackDisplayName = displayName,
                         avatarState = avatarState,
+                        avatarUploadState = avatarUploadState,
                         isBusy = isBusy,
-                        isUpdatingPhoto = isUpdatingPhoto,
-                        onPickPhotoUri = { uri ->
-                            scope.launch {
-                                isUpdatingPhoto = true
-                                avatarStore.saveAvatarFromUri(uid, uri)
-                                    .onSuccess {
-                                        snackbarHostState.showSnackbar(profileStrings.photoUpdatedMessage)
-                                    }
-                                    .onFailure {
-                                        snackbarHostState.showSnackbar(profileStrings.photoSaveFailedMessage)
-                                    }
-                                isUpdatingPhoto = false
-                            }
+                        onUploadAvatarBytes = { jpegBytes ->
+                            viewModel.uploadUserAvatar(jpegBytes)
                         },
                         onRemovePhoto = {
-                            scope.launch {
-                                isUpdatingPhoto = true
-                                avatarStore.clearAvatar(uid)
-                                    .onSuccess {
-                                        snackbarHostState.showSnackbar(profileStrings.photoRemovedMessage)
-                                    }
-                                isUpdatingPhoto = false
-                            }
+                            viewModel.removeUserAvatar()
+                        },
+                        onDismissUploadError = {
+                            viewModel.clearAvatarUploadState()
+                        },
+                        onPhotoError = { msg ->
+                            scope.launch { snackbarHostState.showSnackbar(msg) }
                         },
                         onSave = { input ->
                             viewModel.updateUserProfile(

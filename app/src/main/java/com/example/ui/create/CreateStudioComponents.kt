@@ -69,7 +69,7 @@ fun StudioTextField(
         placeholder = {
             Text(
                 text = placeholder,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                color = PostPilotTheme.colors.textMuted
             )
         },
         singleLine = singleLine,

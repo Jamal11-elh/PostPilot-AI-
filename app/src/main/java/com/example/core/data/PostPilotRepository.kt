@@ -219,6 +219,36 @@ class PostPilotRepository(
         }
     }
 
+    suspend fun updateUserAvatar(
+        avatarUrl: String?,
+        avatarStoragePath: String?
+    ): Result<Unit> {
+        var path = "users/unauthenticated"
+        return try {
+            val uid = requireUserId()
+            val safeUrl = avatarUrl?.trim()?.takeIf { it.isNotEmpty() }?.take(1000)
+            val safePath = avatarStoragePath?.trim()?.takeIf { it.isNotEmpty() }?.take(400)
+            if (safeUrl != null) {
+                require(safeUrl.startsWith("https://")) { "Avatar URL must use HTTPS." }
+            }
+            val docRef = userDoc(uid)
+            path = docRef.path
+            docRef.update(
+                mapOf<String, Any?>(
+                    "avatarUrl" to safeUrl,
+                    "avatarStoragePath" to safePath,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun setActiveBrand(brandId: String): Result<Unit> {
         var path = "users/unauthenticated"
         return try {
@@ -429,6 +459,50 @@ class PostPilotRepository(
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
+        }
+    }
+
+    suspend fun updateBrandLogo(
+        brandId: String,
+        logoUrl: String?,
+        logoStoragePath: String?
+    ): Result<Unit> {
+        var path = "users/unauthenticated/brandProfiles/$brandId"
+        return try {
+            val uid = requireUserId()
+            require(brandId.matches(VALID_ID_REGEX)) { "Invalid brand ID" }
+            val safeUrl = logoUrl?.trim()?.takeIf { it.isNotEmpty() }?.take(1000)
+            val safePath = logoStoragePath?.trim()?.takeIf { it.isNotEmpty() }?.take(400)
+            if (safeUrl != null) {
+                require(safeUrl.startsWith("https://")) { "Brand logo URL must use HTTPS." }
+            }
+            val docRef = userDoc(uid).collection("brandProfiles").document(brandId)
+            path = docRef.path
+            docRef.update(
+                mapOf<String, Any?>(
+                    "logoUrl" to safeUrl,
+                    "logoStoragePath" to safePath,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun listBrandIds(targetUid: String): List<String> {
+        return try {
+            val uid = requireUserId()
+            require(uid == targetUid) { "Authenticated user mismatch." }
+            userDoc(uid).collection("brandProfiles").get().await().documents.map { it.id }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 

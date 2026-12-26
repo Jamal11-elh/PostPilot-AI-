@@ -106,6 +106,40 @@ test("User account: valid Kotlin create & partial update succeed; cross-user & g
     })
   );
 
+  // Valid profile update with cloud avatar HTTPS URL and storage path
+  await assertSucceeds(
+    aliceDb.doc(`users/${ALICE_UID}`).update({
+      avatarUrl: "https://firebasestorage.googleapis.com/v0/b/test-bucket/o/users%2Falice_user_001%2Fprofile%2Favatar.jpg?alt=media",
+      avatarStoragePath: `users/${ALICE_UID}/profile/avatar.jpg`,
+      updatedAt: pastDate(750),
+    })
+  );
+
+  // Removing avatar sets URL and storage path to null
+  await assertSucceeds(
+    aliceDb.doc(`users/${ALICE_UID}`).update({
+      avatarUrl: null,
+      avatarStoragePath: null,
+      updatedAt: pastDate(720),
+    })
+  );
+
+  // Non-HTTPS avatar URL rejected
+  await assertFails(
+    aliceDb.doc(`users/${ALICE_UID}`).update({
+      avatarUrl: "http://insecure.example.com/avatar.jpg",
+      updatedAt: pastDate(710),
+    })
+  );
+
+  // Oversized avatar URL (> 1000 chars) rejected
+  await assertFails(
+    aliceDb.doc(`users/${ALICE_UID}`).update({
+      avatarUrl: "https://example.com/" + "a".repeat(990),
+      updatedAt: pastDate(705),
+    })
+  );
+
   // Blank displayName rejected
   await assertFails(
     aliceDb.doc(`users/${ALICE_UID}`).update({
@@ -215,6 +249,34 @@ test("Businesses & BrandProfiles: Kotlin create, list, update, delete work for o
       toneOfVoice: "Crisp & inspiring",
       visualReferenceNote: "Warm sunlit ceramic cups on dark slate",
       updatedAt: pastDate(500),
+    })
+  );
+
+  // Brand logo HTTPS URL & storagePath update, then removal to null
+  await assertSucceeds(
+    aliceDb.doc(`users/${ALICE_UID}/brandProfiles/brand_1`).update({
+      logoUrl: "https://firebasestorage.googleapis.com/v0/b/test-bucket/o/brands%2Falice_user_001%2Fbrand_1%2Flogo.jpg?alt=media",
+      logoStoragePath: `brands/${ALICE_UID}/brand_1/logo.jpg`,
+      updatedAt: pastDate(450),
+    })
+  );
+  await assertFails(
+    aliceDb.doc(`users/${ALICE_UID}/brandProfiles/brand_1`).update({
+      logoUrl: "ftp://bad.example.com/logo.jpg",
+      updatedAt: pastDate(440),
+    })
+  );
+  await assertFails(
+    bobDb.doc(`users/${ALICE_UID}/brandProfiles/brand_1`).update({
+      logoUrl: "https://evil.example.com/hijack.jpg",
+      updatedAt: pastDate(430),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.doc(`users/${ALICE_UID}/brandProfiles/brand_1`).update({
+      logoUrl: null,
+      logoStoragePath: null,
+      updatedAt: pastDate(420),
     })
   );
 

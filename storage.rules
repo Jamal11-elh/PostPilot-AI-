@@ -1,0 +1,58 @@
+rules_version = '2';
+
+// DRAFT FOR USER REVIEW — DO NOT DEPLOY WITHOUT APPROVAL
+// PostPilot AI Firebase Storage Security Rules
+//
+// Enforces:
+// - Authenticated owner-only read, upload, overwrite, and delete
+// - Deterministic object paths (prevents orphaned files on replace)
+// - Image content-type whitelist (JPEG, PNG, WEBP)
+// - Maximum file size of 2 MB
+// - Default deny for all other paths
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidImageUpload() {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 2 * 1024 * 1024 &&
+        request.resource.contentType != null &&
+        request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    // Personal profile avatar: users/{userId}/profile/avatar.jpg
+    match /users/{userId}/profile/avatar.jpg {
+      allow read: if isOwner(userId) && isValidId(userId);
+      allow create, update: if isOwner(userId) && isValidId(userId) && isValidImageUpload();
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // Brand logo: brands/{userId}/{brandId}/logo.jpg
+    match /brands/{userId}/{brandId}/logo.jpg {
+      allow read: if isOwner(userId) && isValidId(userId) && isValidId(brandId);
+      allow create, update: if isOwner(userId) && isValidId(userId) && isValidId(brandId) && isValidImageUpload();
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(brandId);
+    }
+
+    // Default deny everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

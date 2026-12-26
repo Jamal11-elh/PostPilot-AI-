@@ -4,9 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.billing.BillingProvider
 import com.example.core.billing.DevPreviewBillingProvider
+import com.example.core.data.MediaStorageRepository
 import com.example.core.data.PostPilotRepository
 import com.example.core.localization.AppLocale
 import com.example.core.localization.AppStrings
+import com.example.core.localization.ProfileStrings
+import com.example.core.localization.englishProfileStrings
 import com.example.core.localization.englishStrings
 import com.example.core.model.BrandProfile
 import com.example.core.model.BrandProfileInput
@@ -17,6 +20,7 @@ import com.example.core.model.CampaignRecord
 import com.example.core.model.ContentLibraryHelper
 import com.example.core.model.ContentStatus
 import com.example.core.model.GeneratedContentRecord
+import com.example.core.model.ImageUploadState
 import com.example.core.model.OnboardingDraft
 import com.example.core.model.SocialPlatform
 import com.example.core.model.SubscriptionRecord
@@ -24,6 +28,7 @@ import com.example.core.model.UiState
 import com.example.core.model.UsageRecord
 import com.example.core.model.UserAccount
 import com.example.core.model.UserProfileInput
+import com.example.core.preferences.LocalImageCache
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,13 +47,18 @@ class PostPilotViewModel(
     private val initialLocale: AppLocale,
     private val repository: PostPilotRepository,
     val billingProvider: BillingProvider = DevPreviewBillingProvider(),
-    initialStrings: AppStrings = englishStrings
+    initialStrings: AppStrings = englishStrings,
+    private val mediaStorageRepository: MediaStorageRepository? = null,
+    private val localImageCache: LocalImageCache? = null,
+    initialProfileStrings: ProfileStrings = englishProfileStrings
 ) : ViewModel() {
 
     private var strings: AppStrings = initialStrings
+    private var profileStrings: ProfileStrings = initialProfileStrings
 
-    fun updateStrings(newStrings: AppStrings) {
+    fun updateStrings(newStrings: AppStrings, newProfileStrings: ProfileStrings = profileStrings) {
         strings = newStrings
+        profileStrings = newProfileStrings
     }
 
     private val _initError = MutableStateFlow<String?>(null)
@@ -59,6 +69,12 @@ class PostPilotViewModel(
 
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
+
+    private val _avatarUploadState = MutableStateFlow<ImageUploadState>(ImageUploadState.Idle)
+    val avatarUploadState: StateFlow<ImageUploadState> = _avatarUploadState.asStateFlow()
+
+    private val _brandLogoUploadStates = MutableStateFlow<Map<String, ImageUploadState>>(emptyMap())
+    val brandLogoUploadStates: StateFlow<Map<String, ImageUploadState>> = _brandLogoUploadStates.asStateFlow()
 
     val accountState: StateFlow<UiState<UserAccount?>> = repository.observeUserAccount(uid)
         .map<UserAccount?, UiState<UserAccount?>> { UiState.Success(it) }
@@ -163,8 +179,168 @@ class PostPilotViewModel(
         }
     }
 
-    suspend fun deleteAllUserOwnedData(): Result<Unit> =
-        repository.deleteAllUserOwnedData(uid)
+    suspend fun deleteAllUserOwnedData(): Result<Unit> {
+        val brandIds = repository.listBrandIds(uid)
+        val firestoreResult = repository.deleteAllUserOwnedData(uid)
+        if (firestoreResult.isFailure) return firestoreResult
+        // Best-effort cleanup of cloud & local media after Firestore records are removed
+        mediaStorageRepository?.deleteAllUserMedia(uid, brandIds)
+        localImageCache?.clearAvatar(uid)
+        localImageCache?.clearAllBrandLogos(uid)
+        return Result.success(Unit)
+    }
+
+    fun clearAvatarUploadState() {
+        _avatarUploadState.value = ImageUploadState.Idle
+    }
+
+    fun clearBrandLogoUploadState(brandId: String) {
+        _brandLogoUploadStates.value = _brandLogoUploadStates.value - brandId
+    }
+
+    fun uploadUserAvatar(
+        jpegBytes: ByteArray,
+        onSuccess: () -> Unit = {}
+    ) {
+        val storageRepo = mediaStorageRepository
+        if (storageRepo == null) {
+            val err = profileStrings.photoSaveFailedMessage
+            _avatarUploadState.value = ImageUploadState.Error(err)
+            _actionMessage.value = err
+            return
+        }
+        viewModelScope.launch {
+            _avatarUploadState.value = ImageUploadState.Uploading(0.05f)
+            val uploadResult = storageRepo.uploadUserAvatar(uid, jpegBytes) { progress ->
+                _avatarUploadState.value = ImageUploadState.Uploading(progress)
+            }
+            val uploaded = uploadResult.getOrElse { error ->
+                val message = error.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: profileStrings.errUploadNetwork
+                _avatarUploadState.value = ImageUploadState.Error(message)
+                _actionMessage.value = message
+                return@launch
+            }
+            repository.updateUserAvatar(
+                avatarUrl = uploaded.downloadUrl,
+                avatarStoragePath = uploaded.storagePath
+            ).onSuccess {
+                localImageCache?.saveAvatarBytes(uid, jpegBytes)
+                _avatarUploadState.value = ImageUploadState.Success
+                _actionMessage.value = profileStrings.photoUpdatedMessage
+                onSuccess()
+            }.onFailure { error ->
+                val message = error.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: profileStrings.photoSaveFailedMessage
+                _avatarUploadState.value = ImageUploadState.Error(message)
+                _actionMessage.value = message
+            }
+        }
+    }
+
+    fun removeUserAvatar(onSuccess: () -> Unit = {}) {
+        val storageRepo = mediaStorageRepository
+        viewModelScope.launch {
+            _avatarUploadState.value = ImageUploadState.Uploading(0.4f)
+            if (storageRepo != null) {
+                storageRepo.deleteUserAvatar(uid).onFailure { error ->
+                    val message = error.localizedMessage?.takeIf { it.isNotBlank() }
+                        ?: profileStrings.errUploadNetwork
+                    _avatarUploadState.value = ImageUploadState.Error(message)
+                    _actionMessage.value = message
+                    return@launch
+                }
+            }
+            repository.updateUserAvatar(avatarUrl = null, avatarStoragePath = null)
+                .onSuccess {
+                    localImageCache?.clearAvatar(uid)
+                    _avatarUploadState.value = ImageUploadState.Idle
+                    _actionMessage.value = profileStrings.photoRemovedMessage
+                    onSuccess()
+                }
+                .onFailure { error ->
+                    val message = error.localizedMessage?.takeIf { it.isNotBlank() }
+                        ?: profileStrings.photoSaveFailedMessage
+                    _avatarUploadState.value = ImageUploadState.Error(message)
+                    _actionMessage.value = message
+                }
+        }
+    }
+
+    fun uploadBrandLogo(
+        brandId: String,
+        jpegBytes: ByteArray,
+        onSuccess: () -> Unit = {}
+    ) {
+        val storageRepo = mediaStorageRepository
+        if (storageRepo == null) {
+            val err = profileStrings.brandLogoUploadFailedMessage
+            setBrandUploadState(brandId, ImageUploadState.Error(err))
+            _actionMessage.value = err
+            return
+        }
+        viewModelScope.launch {
+            setBrandUploadState(brandId, ImageUploadState.Uploading(0.05f))
+            val uploadResult = storageRepo.uploadBrandLogo(uid, brandId, jpegBytes) { progress ->
+                setBrandUploadState(brandId, ImageUploadState.Uploading(progress))
+            }
+            val uploaded = uploadResult.getOrElse { error ->
+                val message = error.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: profileStrings.errUploadNetwork
+                setBrandUploadState(brandId, ImageUploadState.Error(message))
+                _actionMessage.value = message
+                return@launch
+            }
+            repository.updateBrandLogo(
+                brandId = brandId,
+                logoUrl = uploaded.downloadUrl,
+                logoStoragePath = uploaded.storagePath
+            ).onSuccess {
+                localImageCache?.saveBrandLogoBytes(uid, brandId, jpegBytes)
+                setBrandUploadState(brandId, ImageUploadState.Success)
+                _actionMessage.value = profileStrings.brandLogoUpdatedMessage
+                onSuccess()
+            }.onFailure { error ->
+                val message = error.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: profileStrings.brandLogoUploadFailedMessage
+                setBrandUploadState(brandId, ImageUploadState.Error(message))
+                _actionMessage.value = message
+            }
+        }
+    }
+
+    fun removeBrandLogo(brandId: String, onSuccess: () -> Unit = {}) {
+        val storageRepo = mediaStorageRepository
+        viewModelScope.launch {
+            setBrandUploadState(brandId, ImageUploadState.Uploading(0.4f))
+            if (storageRepo != null) {
+                storageRepo.deleteBrandLogo(uid, brandId).onFailure { error ->
+                    val message = error.localizedMessage?.takeIf { it.isNotBlank() }
+                        ?: profileStrings.errUploadNetwork
+                    setBrandUploadState(brandId, ImageUploadState.Error(message))
+                    _actionMessage.value = message
+                    return@launch
+                }
+            }
+            repository.updateBrandLogo(brandId = brandId, logoUrl = null, logoStoragePath = null)
+                .onSuccess {
+                    localImageCache?.clearBrandLogo(uid, brandId)
+                    clearBrandLogoUploadState(brandId)
+                    _actionMessage.value = profileStrings.brandLogoRemovedMessage
+                    onSuccess()
+                }
+                .onFailure { error ->
+                    val message = error.localizedMessage?.takeIf { it.isNotBlank() }
+                        ?: profileStrings.brandLogoUploadFailedMessage
+                    setBrandUploadState(brandId, ImageUploadState.Error(message))
+                    _actionMessage.value = message
+                }
+        }
+    }
+
+    private fun setBrandUploadState(brandId: String, state: ImageUploadState) {
+        _brandLogoUploadStates.value = _brandLogoUploadStates.value + (brandId to state)
+    }
 
     fun updateUserProfile(
         input: UserProfileInput,
@@ -252,6 +428,10 @@ class PostPilotViewModel(
             _isBusy.value = true
             repository.deleteBrandProfile(brandId)
                 .onSuccess {
+                    // Best-effort cleanup of brand logo so no orphaned file remains
+                    mediaStorageRepository?.deleteBrandLogo(uid, brandId)
+                    localImageCache?.clearBrandLogo(uid, brandId)
+                    clearBrandLogoUploadState(brandId)
                     if (nextActiveBrandId != null) {
                         repository.setActiveBrand(nextActiveBrandId)
                     }

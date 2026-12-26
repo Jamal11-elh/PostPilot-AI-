@@ -72,8 +72,8 @@ import com.example.ui.theme.PostPilotTheme
 import java.io.File
 
 /**
- * Calm enterprise background using warm charcoal (#121110) or sand (#F7F3ED)
- * with a whisper-soft desert coral atmospheric wash.
+ * Calm enterprise background using Midnight Navy (#08131A) or cool off-white (#F3F7F9)
+ * with a whisper-soft Teal atmospheric wash.
  */
 @Composable
 fun AmbientAuroraBackground(
@@ -146,7 +146,7 @@ fun GlassCard(
 }
 
 /**
- * Reusable primary action button in warm coral with WCAG-verified contrast.
+ * Reusable primary action button in Teal with WCAG 2.2 AA-verified contrast.
  */
 @Composable
 fun GradientPrimaryButton(
@@ -264,7 +264,7 @@ fun appTextFieldColors(): TextFieldColors {
         focusedContainerColor = colors.elevatedSurface,
         unfocusedContainerColor = if (colors.isDark) colors.background.copy(alpha = 0.7f) else colors.surface,
         focusedBorderColor = colors.primary,
-        unfocusedBorderColor = colors.border,
+        unfocusedBorderColor = colors.borderStrong,
         focusedLabelColor = colors.primary,
         unfocusedLabelColor = colors.textSecondary,
         focusedTextColor = colors.textPrimary,
@@ -415,7 +415,7 @@ fun IconSquircle(
 }
 
 /**
- * Compact circular quota gauge using warm coral and desert gold for progress indication.
+ * Compact circular quota gauge using Primary Teal and semantic gold near the limit.
  */
 @Composable
 fun QuotaRadialGauge(
@@ -555,7 +555,7 @@ fun LanguageSwitcherRow(
 
 /**
  * Dual-theme geometric folded paper-plane brand mark:
- * coral/peach outline on charcoal in Dark mode, terracotta/espresso outline on warm white in Light mode.
+ * cyan-to-teal outline on Midnight Navy in Dark mode, deep cyan-to-teal outline on white in Light mode.
  */
 @Composable
 fun BrandMarkIcon(
@@ -590,7 +590,7 @@ fun BrandMarkIcon(
 }
 
 /**
- * Official PostPilot AI wordmark: "PostPilot" in textPrimary + "AI" in coral primary.
+ * Official PostPilot AI wordmark: "PostPilot" in textPrimary + "AI" in Primary Teal.
  */
 @Composable
 fun PostPilotWordmark(
@@ -795,7 +795,7 @@ fun DemoEngagementChart(
                     center = point
                 )
                 drawCircle(
-                    color = if (isLast) colors.gold else colors.primary,
+                    color = if (isLast) colors.gold else colors.secondary,
                     radius = if (isLast) 3.dp.toPx() else 2.dp.toPx(),
                     center = point
                 )
@@ -845,14 +845,18 @@ fun BulletRow(
 }
 
 /**
- * Reusable circular user avatar rendering the user's saved on-device profile photo
- * (cache-busted by [avatarVersion]) with a warm-coral initials fallback.
+ * Reusable circular user avatar rendering the user's cached local profile photo
+ * or cloud Firebase Storage [avatarUrl] with a Teal initials fallback,
+ * optional edit badge, and upload progress indicator.
  */
 @Composable
 fun UserAvatar(
     displayName: String,
     avatarFilePath: String?,
     avatarVersion: Long = 0L,
+    avatarUrl: String? = null,
+    isUploading: Boolean = false,
+    uploadProgress: Float = 0f,
     size: Dp = 44.dp,
     contentDescription: String? = null,
     showEditBadge: Boolean = false,
@@ -871,6 +875,7 @@ fun UserAvatar(
         .ifEmpty { "P" }
 
     val hasValidFile = !avatarFilePath.isNullOrBlank() && File(avatarFilePath).exists()
+    val hasRemoteUrl = !avatarUrl.isNullOrBlank()
     val containerModifier = modifier.let { base ->
         if (onClick != null) {
             base
@@ -894,6 +899,17 @@ fun UserAvatar(
                 .border(1.5.dp, colors.primary.copy(alpha = 0.5f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
+            // Always show initials underneath while remote image loads or if image fails
+            Text(
+                text = initials,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = (size.value * 0.36f).sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = colors.primary,
+                maxLines = 1
+            )
+
             if (hasValidFile) {
                 val request = ImageRequest.Builder(context)
                     .data(File(avatarFilePath!!))
@@ -907,16 +923,43 @@ fun UserAvatar(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-            } else {
-                Text(
-                    text = initials,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = (size.value * 0.36f).sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = colors.primary,
-                    maxLines = 1
+            } else if (hasRemoteUrl) {
+                val request = ImageRequest.Builder(context)
+                    .data(avatarUrl)
+                    .crossfade(true)
+                    .build()
+                AsyncImage(
+                    model = request,
+                    contentDescription = contentDescription ?: displayName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
+            }
+
+            if (isUploading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(colors.background.copy(alpha = 0.65f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val indicatorSize = (size * 0.52f).coerceIn(20.dp, 40.dp)
+                    if (uploadProgress > 0f && uploadProgress < 1f) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            progress = { uploadProgress },
+                            color = colors.secondary,
+                            trackColor = colors.border,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(indicatorSize)
+                        )
+                    } else {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            color = colors.secondary,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(indicatorSize)
+                        )
+                    }
+                }
             }
         }
         if (showEditBadge) {
@@ -940,4 +983,3 @@ fun UserAvatar(
         }
     }
 }
-

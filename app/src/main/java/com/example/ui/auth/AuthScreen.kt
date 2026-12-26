@@ -172,7 +172,7 @@ fun AuthScreen(
         null
     }
 
-    val washAlpha = if (colors.isDark) 0.11f else 0.06f
+    val washAlpha = if (colors.isDark) 0.09f else 0.06f
 
     Box(
         modifier = Modifier

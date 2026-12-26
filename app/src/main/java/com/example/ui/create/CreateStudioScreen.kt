@@ -57,11 +57,12 @@ import com.example.core.model.BrandProfile
 import com.example.core.model.SubscriptionRecord
 import com.example.core.model.SubscriptionTier
 import com.example.core.model.UsageRecord
+import com.example.core.preferences.LocalAvatarState
 import com.example.ui.components.AmbientAuroraBackground
+import com.example.ui.components.BrandLogoImage
 import com.example.ui.components.GlassCard
 import com.example.ui.components.IconSquircle
 import com.example.ui.components.StatusBadge
-import com.example.ui.dashboard.BrandMonogram
 import com.example.ui.theme.PostPilotTheme
 import com.google.firebase.firestore.FirebaseFirestore
 
@@ -70,6 +71,7 @@ fun CreateStudioScreen(
     uid: String,
     databaseId: String,
     activeBrand: BrandProfile?,
+    activeBrandLogoState: LocalAvatarState? = null,
     subscription: SubscriptionRecord?,
     usage: UsageRecord?,
     selectedLocale: AppLocale,
@@ -182,9 +184,14 @@ fun CreateStudioScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                BrandMonogram(
-                                    name = activeBrand?.businessName ?: "P",
-                                    size = 26.dp
+                                BrandLogoImage(
+                                    brandName = activeBrand?.businessName ?: "P",
+                                    logoFilePath = activeBrandLogoState?.filePath,
+                                    logoVersion = activeBrandLogoState?.version ?: 0L,
+                                    logoUrl = activeBrand?.logoUrl,
+                                    size = 26.dp,
+                                    cornerRadius = 8.dp,
+                                    contentDescription = activeBrand?.businessName
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(

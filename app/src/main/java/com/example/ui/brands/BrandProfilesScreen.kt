@@ -1,9 +1,5 @@
 package com.example.ui.brands
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -66,13 +62,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.example.core.billing.BillingProvider
 import com.example.core.localization.AppLocale
 import com.example.core.localization.LocalAppStrings
 import com.example.core.localization.LocalProfileStrings
 import com.example.core.model.BrandProfile
 import com.example.core.model.BrandProfileInput
+import com.example.core.model.ImageUploadState
 import com.example.core.model.SubscriptionRecord
 import com.example.core.model.SubscriptionTier
 import com.example.core.model.UserAccount
@@ -80,16 +76,22 @@ import com.example.core.preferences.LocalAvatarState
 import com.example.ui.components.AmbientAuroraBackground
 import com.example.ui.components.AppSecondaryButton
 import com.example.ui.components.AppSegmentedControl
+import com.example.ui.components.BrandLogoImage
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.IconSquircle
+import com.example.ui.components.ImageCropShape
+import com.example.ui.components.ImagePickRequest
+import com.example.ui.components.ImagePickerCoordinator
+import com.example.ui.components.ImageRemoveRequest
+import com.example.ui.components.ImageUploadStatusBar
 import com.example.ui.components.LanguageSwitcherRow
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.appTextFieldColors
-import com.example.ui.dashboard.BrandMonogram
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.PostPilotTheme
+import java.io.File
 
 @Composable
 fun BrandProfilesScreen(
@@ -97,6 +99,9 @@ fun BrandProfilesScreen(
     fallbackDisplayName: String,
     email: String?,
     avatarState: LocalAvatarState,
+    avatarUploadState: ImageUploadState = ImageUploadState.Idle,
+    brandLogoLocalCache: Map<String, LocalAvatarState> = emptyMap(),
+    brandLogoUploadStates: Map<String, ImageUploadState> = emptyMap(),
     brands: List<BrandProfile>,
     activeBrandId: String?,
     subscription: SubscriptionRecord?,
@@ -111,6 +116,10 @@ fun BrandProfilesScreen(
     onCreateBrand: (BrandProfileInput, Boolean, () -> Unit) -> Unit,
     onUpdateBrand: (String, BrandProfileInput, () -> Unit) -> Unit,
     onDeleteBrand: (String, String?) -> Unit,
+    onUploadBrandLogo: (brandId: String, jpegBytes: ByteArray) -> Unit = { _, _ -> },
+    onRemoveBrandLogo: (brandId: String) -> Unit = {},
+    onDismissBrandLogoError: (brandId: String) -> Unit = {},
+    onMediaError: (String) -> Unit = {},
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit,
     modifier: Modifier = Modifier
@@ -124,14 +133,19 @@ fun BrandProfilesScreen(
 
     var showEditorFor by remember { mutableStateOf<BrandEditorTarget?>(null) }
     var deleteCandidate by remember { mutableStateOf<BrandProfile?>(null) }
-    var previewLogoUri by remember { mutableStateOf<Uri?>(null) }
+    var logoSourceRequest by remember { mutableStateOf<ImagePickRequest?>(null) }
+    var logoRemoveRequest by remember { mutableStateOf<ImageRemoveRequest?>(null) }
 
-    val logoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            previewLogoUri = uri
-        }
+    val openLogoPicker: (BrandProfile) -> Unit = { brand ->
+        val localPath = brandLogoLocalCache[brand.id]?.filePath
+        val hasLogo = (!localPath.isNullOrBlank() && File(localPath).exists()) || !brand.logoUrl.isNullOrBlank()
+        logoSourceRequest = ImagePickRequest(
+            targetKey = brand.id,
+            shape = ImageCropShape.ROUNDED_SQUARE,
+            hasExistingImage = hasLogo,
+            title = profileStrings.imageSourceBrandTitle,
+            subtitle = "${brand.businessName} · ${profileStrings.brandLogoCloudNote}"
+        )
     }
 
     AmbientAuroraBackground(modifier = modifier) {
@@ -224,12 +238,16 @@ fun BrandProfilesScreen(
                 BrandCard(
                     brand = brand,
                     isActive = isActive,
-                    previewLogoUri = if (isActive) previewLogoUri else null,
-                    onPickLogoPreview = {
-                        logoPicker.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    localLogo = brandLogoLocalCache[brand.id],
+                    uploadState = brandLogoUploadStates[brand.id] ?: ImageUploadState.Idle,
+                    onPickLogo = { openLogoPicker(brand) },
+                    onRequestRemoveLogo = {
+                        logoRemoveRequest = ImageRemoveRequest(
+                            targetKey = brand.id,
+                            shape = ImageCropShape.ROUNDED_SQUARE
                         )
                     },
+                    onDismissUploadError = { onDismissBrandLogoError(brand.id) },
                     onSetActive = { onSetActiveBrand(brand.id) },
                     onEdit = { showEditorFor = BrandEditorTarget.Edit(brand) },
                     onDelete = { deleteCandidate = brand }
@@ -275,6 +293,9 @@ fun BrandProfilesScreen(
                                     displayName = resolvedName,
                                     avatarFilePath = avatarState.filePath,
                                     avatarVersion = avatarState.version,
+                                    avatarUrl = account.avatarUrl,
+                                    isUploading = avatarUploadState is ImageUploadState.Uploading,
+                                    uploadProgress = (avatarUploadState as? ImageUploadState.Uploading)?.progress ?: 0f,
                                     size = 58.dp,
                                     contentDescription = profileStrings.tapToEditProfileHint,
                                     showEditBadge = true,
@@ -682,6 +703,17 @@ fun BrandProfilesScreen(
             }
         )
     }
+
+    ImagePickerCoordinator(
+        sourceRequest = logoSourceRequest,
+        removeRequest = logoRemoveRequest,
+        onDismissSource = { logoSourceRequest = null },
+        onDismissRemove = { logoRemoveRequest = null },
+        onRequestRemove = { req -> logoRemoveRequest = req },
+        onImageCropped = { brandId, jpegBytes -> onUploadBrandLogo(brandId, jpegBytes) },
+        onRemoveConfirmed = { brandId -> onRemoveBrandLogo(brandId) },
+        onError = onMediaError
+    )
 }
 
 private sealed interface BrandEditorTarget {
@@ -719,14 +751,22 @@ private fun StatusChecklistRow(
 private fun BrandCard(
     brand: BrandProfile,
     isActive: Boolean,
-    previewLogoUri: Uri?,
-    onPickLogoPreview: () -> Unit,
+    localLogo: LocalAvatarState?,
+    uploadState: ImageUploadState,
+    onPickLogo: () -> Unit,
+    onRequestRemoveLogo: () -> Unit,
+    onDismissUploadError: () -> Unit,
     onSetActive: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val profileStrings = LocalProfileStrings.current
     val colors = PostPilotTheme.colors
+    val hasLocalFile = !localLogo?.filePath.isNullOrBlank() && File(localLogo!!.filePath!!).exists()
+    val hasLogo = hasLocalFile || !brand.logoUrl.isNullOrBlank()
+    val isUploading = uploadState is ImageUploadState.Uploading
+    val uploadProgress = (uploadState as? ImageUploadState.Uploading)?.progress ?: 0f
 
     GlassCard(
         highlighted = isActive,
@@ -744,23 +784,20 @@ private fun BrandCard(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (previewLogoUri != null) {
-                        Box(
-                            modifier = Modifier
-                                .size(50.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .border(1.dp, colors.primary.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                        ) {
-                            AsyncImage(
-                                model = previewLogoUri,
-                                contentDescription = brand.businessName,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    } else {
-                        BrandMonogram(name = brand.businessName, size = 50.dp)
-                    }
+                    BrandLogoImage(
+                        brandName = brand.businessName,
+                        logoFilePath = localLogo?.filePath,
+                        logoVersion = localLogo?.version ?: 0L,
+                        logoUrl = brand.logoUrl,
+                        isUploading = isUploading,
+                        uploadProgress = uploadProgress,
+                        size = 52.dp,
+                        cornerRadius = 14.dp,
+                        contentDescription = "${brand.businessName} ${profileStrings.brandLogoContentDescription}",
+                        showEditBadge = true,
+                        onClick = if (isUploading) null else onPickLogo,
+                        modifier = Modifier.testTag("brand_logo_${brand.id}")
+                    )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
@@ -784,6 +821,11 @@ private fun BrandCard(
                     )
                 }
             }
+
+            ImageUploadStatusBar(
+                state = uploadState,
+                onDismissError = onDismissUploadError
+            )
 
             if (brand.description.isNotBlank()) {
                 Text(
@@ -816,51 +858,71 @@ private fun BrandCard(
             }
 
             Text(
-                text = strings.localPreviewOnlyNote,
+                text = profileStrings.brandLogoCloudNote,
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textMuted
             )
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = onPickLogoPreview,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, colors.borderStrong),
-                        modifier = Modifier.testTag("pick_logo_preview_button")
+                OutlinedButton(
+                    onClick = onPickLogo,
+                    enabled = !isUploading,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.borderStrong),
+                    modifier = Modifier.testTag("pick_brand_logo_${brand.id}")
+                ) {
+                    Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (hasLogo) profileStrings.brandLogoReplaceButton else profileStrings.brandLogoButton)
+                }
+                if (hasLogo) {
+                    TextButton(
+                        onClick = onRequestRemoveLogo,
+                        enabled = !isUploading,
+                        modifier = Modifier.testTag("remove_brand_logo_${brand.id}")
                     ) {
-                        Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(strings.pickLogoPreview)
-                    }
-                    if (!isActive) {
-                        TextButton(
-                            onClick = onSetActive,
-                            modifier = Modifier.testTag("set_active_brand_${brand.id}")
-                        ) {
-                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(strings.setActive)
-                        }
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            tint = colors.error,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(profileStrings.removePhoto, color = colors.error)
                     }
                 }
-                Row {
-                    IconButton(
-                        onClick = onEdit,
-                        modifier = Modifier.testTag("edit_brand_${brand.id}")
+                if (!isActive) {
+                    TextButton(
+                        onClick = onSetActive,
+                        modifier = Modifier.testTag("set_active_brand_${brand.id}")
                     ) {
-                        Icon(Icons.Rounded.Edit, contentDescription = strings.edit, tint = colors.primary)
+                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(strings.setActive)
                     }
-                    IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier.testTag("delete_brand_${brand.id}")
-                    ) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = strings.delete, tint = colors.error)
-                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier.testTag("edit_brand_${brand.id}")
+                ) {
+                    Icon(Icons.Rounded.Edit, contentDescription = strings.edit, tint = colors.primary)
+                }
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.testTag("delete_brand_${brand.id}")
+                ) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = strings.delete, tint = colors.error)
                 }
             }
         }

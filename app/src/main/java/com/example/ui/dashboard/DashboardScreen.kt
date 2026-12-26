@@ -57,6 +57,7 @@ import com.example.core.model.SubscriptionTier
 import com.example.core.model.UsageRecord
 import com.example.core.preferences.LocalAvatarState
 import com.example.ui.components.AmbientAuroraBackground
+import com.example.ui.components.BrandLogoImage
 import com.example.ui.components.DemoEngagementChart
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientPrimaryButton
@@ -70,7 +71,9 @@ import com.example.ui.theme.PostPilotTheme
 fun DashboardScreen(
     displayName: String,
     avatarState: LocalAvatarState,
+    avatarUrl: String? = null,
     activeBrand: BrandProfile?,
+    activeBrandLogoState: LocalAvatarState? = null,
     brandCount: Int,
     savedPostsCount: Int,
     campaignsCount: Int,
@@ -126,6 +129,7 @@ fun DashboardScreen(
                                 displayName = displayName,
                                 avatarFilePath = avatarState.filePath,
                                 avatarVersion = avatarState.version,
+                                avatarUrl = avatarUrl,
                                 size = 44.dp,
                                 contentDescription = profileStrings.tapToEditProfileHint,
                                 onClick = onOpenProfile,
@@ -320,9 +324,14 @@ fun DashboardScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            BrandMonogram(
-                                name = activeBrand?.businessName ?: "P",
-                                size = 44.dp
+                            BrandLogoImage(
+                                brandName = activeBrand?.businessName ?: "P",
+                                logoFilePath = activeBrandLogoState?.filePath,
+                                logoVersion = activeBrandLogoState?.version ?: 0L,
+                                logoUrl = activeBrand?.logoUrl,
+                                size = 44.dp,
+                                cornerRadius = 12.dp,
+                                contentDescription = activeBrand?.businessName
                             )
                             Column(
                                 modifier = Modifier.weight(1f),

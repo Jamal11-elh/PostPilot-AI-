@@ -59,6 +59,8 @@ service cloud.firestore {
         (!('website' in data) || data.website == null || (data.website is string && data.website.size() <= 300)) &&
         (!('socialHandle' in data) || data.socialHandle == null || (data.socialHandle is string && data.socialHandle.size() <= 80)) &&
         (!('location' in data) || data.location == null || (data.location is string && data.location.size() <= 100)) &&
+        (!('avatarUrl' in data) || data.avatarUrl == null || (data.avatarUrl is string && data.avatarUrl.size() <= 1000 && data.avatarUrl.matches('^https://.+'))) &&
+        (!('avatarStoragePath' in data) || data.avatarStoragePath == null || (data.avatarStoragePath is string && data.avatarStoragePath.size() <= 400)) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -89,6 +91,7 @@ service cloud.firestore {
         isValidStringList(data.wordsToUse, 30) &&
         isValidStringList(data.wordsToAvoid, 30) &&
         (!('logoStoragePath' in data) || data.logoStoragePath == null || (data.logoStoragePath is string && data.logoStoragePath.size() <= 400)) &&
+        (!('logoUrl' in data) || data.logoUrl == null || (data.logoUrl is string && data.logoUrl.size() <= 1000 && data.logoUrl.matches('^https://.+'))) &&
         (!('visualReferenceNote' in data) || data.visualReferenceNote == null || (data.visualReferenceNote is string && data.visualReferenceNote.size() <= 500)) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
@@ -159,14 +162,14 @@ service cloud.firestore {
 
       allow create: if isOwner(userId) && isValidId(userId) &&
         incoming().keys().hasAll(['userId', 'displayName', 'preferredLocale', 'onboardingCompleted', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'preferredLocale', 'activeBrandId', 'onboardingCompleted', 'jobTitle', 'companyName', 'bio', 'website', 'socialHandle', 'location', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'preferredLocale', 'activeBrandId', 'onboardingCompleted', 'jobTitle', 'companyName', 'bio', 'website', 'socialHandle', 'location', 'avatarUrl', 'avatarStoragePath', 'createdAt', 'updatedAt']) &&
         isValidUserAccount(incoming(), userId);
 
       allow update: if isOwner(userId) && isValidId(userId) &&
         isValidUserAccount(incoming(), userId) &&
         incoming().userId == existing().userId &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'preferredLocale', 'activeBrandId', 'onboardingCompleted', 'jobTitle', 'companyName', 'bio', 'website', 'socialHandle', 'location', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'preferredLocale', 'activeBrandId', 'onboardingCompleted', 'jobTitle', 'companyName', 'bio', 'website', 'socialHandle', 'location', 'avatarUrl', 'avatarStoragePath', 'updatedAt']);
 
       allow delete: if isOwner(userId) && isValidId(userId);
 
@@ -196,14 +199,14 @@ service cloud.firestore {
 
         allow create: if isOwner(userId) && isValidId(brandId) &&
           incoming().keys().hasAll(['userId', 'businessName', 'description', 'audience', 'toneOfVoice', 'preferredLanguage', 'guidelines', 'wordsToUse', 'wordsToAvoid', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['userId', 'businessName', 'description', 'audience', 'toneOfVoice', 'preferredLanguage', 'guidelines', 'wordsToUse', 'wordsToAvoid', 'logoStoragePath', 'visualReferenceNote', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'businessName', 'description', 'audience', 'toneOfVoice', 'preferredLanguage', 'guidelines', 'wordsToUse', 'wordsToAvoid', 'logoStoragePath', 'logoUrl', 'visualReferenceNote', 'createdAt', 'updatedAt']) &&
           isValidBrandProfile(incoming(), userId);
 
         allow update: if isOwner(userId) && isValidId(brandId) &&
           isValidBrandProfile(incoming(), userId) &&
           incoming().userId == existing().userId &&
           incoming().createdAt == existing().createdAt &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'description', 'audience', 'toneOfVoice', 'preferredLanguage', 'guidelines', 'wordsToUse', 'wordsToAvoid', 'logoStoragePath', 'visualReferenceNote', 'updatedAt']);
+          incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'description', 'audience', 'toneOfVoice', 'preferredLanguage', 'guidelines', 'wordsToUse', 'wordsToAvoid', 'logoStoragePath', 'logoUrl', 'visualReferenceNote', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(brandId);
       }

@@ -1,8 +1,5 @@
 package com.example.ui.profile
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,11 +53,17 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.core.localization.LocalAppStrings
 import com.example.core.localization.LocalProfileStrings
+import com.example.core.model.ImageUploadState
 import com.example.core.model.UserAccount
 import com.example.core.model.UserProfileInput
 import com.example.core.preferences.LocalAvatarState
 import com.example.ui.components.AppSecondaryButton
 import com.example.ui.components.GradientPrimaryButton
+import com.example.ui.components.ImageCropShape
+import com.example.ui.components.ImagePickRequest
+import com.example.ui.components.ImagePickerCoordinator
+import com.example.ui.components.ImageRemoveRequest
+import com.example.ui.components.ImageUploadStatusBar
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.appTextFieldColors
 import com.example.ui.theme.PostPilotTheme
@@ -72,10 +75,12 @@ fun EditProfileDialog(
     email: String?,
     fallbackDisplayName: String,
     avatarState: LocalAvatarState,
+    avatarUploadState: ImageUploadState,
     isBusy: Boolean,
-    isUpdatingPhoto: Boolean,
-    onPickPhotoUri: (android.net.Uri) -> Unit,
+    onUploadAvatarBytes: (ByteArray) -> Unit,
     onRemovePhoto: () -> Unit,
+    onDismissUploadError: () -> Unit,
+    onPhotoError: (String) -> Unit,
     onSave: (UserProfileInput) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -107,20 +112,24 @@ fun EditProfileDialog(
     }
     var errorText by remember { mutableStateOf<String?>(null) }
 
-    val hasAvatar = !avatarState.filePath.isNullOrBlank() && File(avatarState.filePath).exists()
+    val hasLocalFile = !avatarState.filePath.isNullOrBlank() && File(avatarState.filePath).exists()
+    val hasAvatar = hasLocalFile || !account.avatarUrl.isNullOrBlank()
+    val isUploadingPhoto = avatarUploadState is ImageUploadState.Uploading
+    val uploadProgress = (avatarUploadState as? ImageUploadState.Uploading)?.progress ?: 0f
 
-    val photoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            onPickPhotoUri(uri)
+    var imageSourceRequest by remember { mutableStateOf<ImagePickRequest?>(null) }
+    var imageRemoveRequest by remember { mutableStateOf<ImageRemoveRequest?>(null) }
+
+    val openPhotoPicker = {
+        if (!isUploadingPhoto) {
+            imageSourceRequest = ImagePickRequest(
+                targetKey = "user_avatar",
+                shape = ImageCropShape.CIRCLE,
+                hasExistingImage = hasAvatar,
+                title = profileStrings.imageSourceAvatarTitle,
+                subtitle = profileStrings.photoCloudNote
+            )
         }
-    }
-
-    val launchPicker = {
-        photoPicker.launch(
-            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-        )
     }
 
     Dialog(
@@ -195,11 +204,19 @@ fun EditProfileDialog(
                             displayName = displayName.ifBlank { fallbackDisplayName },
                             avatarFilePath = avatarState.filePath,
                             avatarVersion = avatarState.version,
+                            avatarUrl = account.avatarUrl,
+                            isUploading = isUploadingPhoto,
+                            uploadProgress = uploadProgress,
                             size = 88.dp,
                             contentDescription = profileStrings.avatarContentDescription,
                             showEditBadge = true,
-                            onClick = launchPicker,
+                            onClick = openPhotoPicker,
                             modifier = Modifier.testTag("profile_avatar_picker_trigger")
+                        )
+
+                        ImageUploadStatusBar(
+                            state = avatarUploadState,
+                            onDismissError = onDismissUploadError
                         )
 
                         Row(
@@ -208,15 +225,20 @@ fun EditProfileDialog(
                         ) {
                             AppSecondaryButton(
                                 text = profileStrings.changePhoto,
-                                onClick = launchPicker,
-                                enabled = !isUpdatingPhoto,
+                                onClick = openPhotoPicker,
+                                enabled = !isUploadingPhoto,
                                 leadingIcon = Icons.Rounded.PhotoCamera,
                                 modifier = Modifier.testTag("profile_change_photo_button")
                             )
                             if (hasAvatar) {
                                 TextButton(
-                                    onClick = onRemovePhoto,
-                                    enabled = !isUpdatingPhoto,
+                                    onClick = {
+                                        imageRemoveRequest = ImageRemoveRequest(
+                                            targetKey = "user_avatar",
+                                            shape = ImageCropShape.CIRCLE
+                                        )
+                                    },
+                                    enabled = !isUploadingPhoto,
                                     modifier = Modifier.testTag("profile_remove_photo_button")
                                 ) {
                                     Icon(
@@ -248,7 +270,7 @@ fun EditProfileDialog(
                                     .size(14.dp)
                             )
                             Text(
-                                text = profileStrings.photoLocalNote,
+                                text = profileStrings.photoCloudNote,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textMuted
                             )
@@ -473,4 +495,15 @@ fun EditProfileDialog(
             }
         }
     }
+
+    ImagePickerCoordinator(
+        sourceRequest = imageSourceRequest,
+        removeRequest = imageRemoveRequest,
+        onDismissSource = { imageSourceRequest = null },
+        onDismissRemove = { imageRemoveRequest = null },
+        onRequestRemove = { req -> imageRemoveRequest = req },
+        onImageCropped = { _, jpegBytes -> onUploadAvatarBytes(jpegBytes) },
+        onRemoveConfirmed = { _ -> onRemovePhoto() },
+        onError = onPhotoError
+    )
 }

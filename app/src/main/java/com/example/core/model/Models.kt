@@ -12,6 +12,13 @@ sealed interface UiState<out T> {
     data class Error(val message: String) : UiState<Nothing>
 }
 
+sealed interface ImageUploadState {
+    data object Idle : ImageUploadState
+    data class Uploading(val progress: Float = 0f) : ImageUploadState
+    data object Success : ImageUploadState
+    data class Error(val message: String) : ImageUploadState
+}
+
 enum class SocialPlatform(val key: String, val label: String) {
     INSTAGRAM("instagram", "Instagram"),
     FACEBOOK("facebook", "Facebook"),
@@ -60,6 +67,8 @@ data class UserAccount(
     val website: String? = null,
     val socialHandle: String? = null,
     val location: String? = null,
+    val avatarUrl: String? = null,
+    val avatarStoragePath: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -106,6 +115,7 @@ data class BrandProfile(
     val wordsToUse: List<String> = emptyList(),
     val wordsToAvoid: List<String> = emptyList(),
     val logoStoragePath: String? = null,
+    val logoUrl: String? = null,
     val visualReferenceNote: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null

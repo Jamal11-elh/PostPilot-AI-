@@ -23,21 +23,73 @@ data class LocalAvatarState(
     val version: Long = 0L
 )
 
+interface LocalImageCache {
+    suspend fun saveAvatarBytes(uid: String, jpegBytes: ByteArray): Result<LocalAvatarState>
+    suspend fun clearAvatar(uid: String): Result<Unit>
+    suspend fun saveBrandLogoBytes(uid: String, brandId: String, jpegBytes: ByteArray): Result<LocalAvatarState>
+    suspend fun clearBrandLogo(uid: String, brandId: String): Result<Unit>
+    suspend fun clearAllBrandLogos(uid: String): Result<Unit>
+}
+
 /**
- * Persists a user-selected profile picture strictly inside app-private internal storage
- * using zero-permission Android Photo Picker URIs. Images are downsampled, EXIF-oriented,
- * and compressed to JPEG so they stay crisp, lightweight, and survive app restarts.
+ * Persists compressed user avatars and brand logos inside app-private internal storage
+ * as an offline/instant-load cache alongside Firebase Storage cloud persistence.
+ * Also preserves legacy local-only avatar files created before cloud sync was added.
  */
-class ProfileAvatarStore(private val context: Context) {
+class ProfileAvatarStore(private val context: Context) : LocalImageCache {
 
     private fun pathKey(uid: String) = stringPreferencesKey("profile_avatar_path_${safeKey(uid)}")
     private fun versionKey(uid: String) = longPreferencesKey("profile_avatar_ver_${safeKey(uid)}")
+    private fun brandLogoPathKey(uid: String, brandId: String) =
+        stringPreferencesKey("brand_logo_path_${safeKey(uid)}_${safeKey(brandId)}")
+    private fun brandLogoVersionKey(uid: String, brandId: String) =
+        longPreferencesKey("brand_logo_ver_${safeKey(uid)}_${safeKey(brandId)}")
 
     fun observeAvatar(uid: String): Flow<LocalAvatarState> =
         context.postPilotDataStore.data.map { prefs ->
             val path = prefs[pathKey(uid)]?.takeIf { it.isNotBlank() && File(it).exists() }
             val version = prefs[versionKey(uid)] ?: 0L
             LocalAvatarState(filePath = path, version = version)
+        }
+
+    fun observeBrandLogos(uid: String): Flow<Map<String, LocalAvatarState>> =
+        context.postPilotDataStore.data.map { prefs ->
+            val safeUid = safeKey(uid)
+            val pathPrefix = "brand_logo_path_${safeUid}_"
+            val result = mutableMapOf<String, LocalAvatarState>()
+            prefs.asMap().forEach { (key, value) ->
+                val name = key.name
+                if (name.startsWith(pathPrefix)) {
+                    val brandId = name.removePrefix(pathPrefix)
+                    val path = (value as? String)?.takeIf { it.isNotBlank() && File(it).exists() }
+                    val version = prefs[longPreferencesKey("brand_logo_ver_${safeUid}_$brandId")] ?: 0L
+                    if (path != null) {
+                        result[brandId] = LocalAvatarState(filePath = path, version = version)
+                    }
+                }
+            }
+            result
+        }
+
+    override suspend fun saveAvatarBytes(uid: String, jpegBytes: ByteArray): Result<LocalAvatarState> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val safeUid = safeKey(uid)
+                val avatarDir = File(context.filesDir, "profile_avatars").apply {
+                    if (!exists()) mkdirs()
+                }
+                val targetFile = File(avatarDir, "avatar_$safeUid.jpg")
+                FileOutputStream(targetFile).use { out ->
+                    out.write(jpegBytes)
+                    out.flush()
+                }
+                val newVersion = System.currentTimeMillis()
+                context.postPilotDataStore.edit { prefs ->
+                    prefs[pathKey(uid)] = targetFile.absolutePath
+                    prefs[versionKey(uid)] = newVersion
+                }
+                LocalAvatarState(filePath = targetFile.absolutePath, version = newVersion)
+            }
         }
 
     suspend fun saveAvatarFromUri(uid: String, sourceUri: Uri): Result<LocalAvatarState> =
@@ -72,7 +124,7 @@ class ProfileAvatarStore(private val context: Context) {
             }
         }
 
-    suspend fun clearAvatar(uid: String): Result<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun clearAvatar(uid: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val safeUid = safeKey(uid)
             val targetFile = File(File(context.filesDir, "profile_avatars"), "avatar_$safeUid.jpg")
@@ -86,6 +138,68 @@ class ProfileAvatarStore(private val context: Context) {
             Unit
         }
     }
+
+    override suspend fun saveBrandLogoBytes(
+        uid: String,
+        brandId: String,
+        jpegBytes: ByteArray
+    ): Result<LocalAvatarState> = withContext(Dispatchers.IO) {
+        runCatching {
+            val safeUid = safeKey(uid)
+            val safeBrand = safeKey(brandId)
+            val dir = File(context.filesDir, "brand_logos/$safeUid").apply {
+                if (!exists()) mkdirs()
+            }
+            val targetFile = File(dir, "logo_$safeBrand.jpg")
+            FileOutputStream(targetFile).use { out ->
+                out.write(jpegBytes)
+                out.flush()
+            }
+            val newVersion = System.currentTimeMillis()
+            context.postPilotDataStore.edit { prefs ->
+                prefs[brandLogoPathKey(uid, brandId)] = targetFile.absolutePath
+                prefs[brandLogoVersionKey(uid, brandId)] = newVersion
+            }
+            LocalAvatarState(filePath = targetFile.absolutePath, version = newVersion)
+        }
+    }
+
+    override suspend fun clearBrandLogo(uid: String, brandId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val safeUid = safeKey(uid)
+                val safeBrand = safeKey(brandId)
+                val targetFile = File(File(context.filesDir, "brand_logos/$safeUid"), "logo_$safeBrand.jpg")
+                if (targetFile.exists()) {
+                    targetFile.delete()
+                }
+                context.postPilotDataStore.edit { prefs ->
+                    prefs.remove(brandLogoPathKey(uid, brandId))
+                    prefs[brandLogoVersionKey(uid, brandId)] = System.currentTimeMillis()
+                }
+                Unit
+            }
+        }
+
+    override suspend fun clearAllBrandLogos(uid: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val safeUid = safeKey(uid)
+                val dir = File(context.filesDir, "brand_logos/$safeUid")
+                if (dir.exists()) {
+                    dir.deleteRecursively()
+                }
+                val pathPrefix = "brand_logo_path_${safeUid}_"
+                val verPrefix = "brand_logo_ver_${safeUid}_"
+                context.postPilotDataStore.edit { prefs ->
+                    val keysToRemove = prefs.asMap().keys.filter { key ->
+                        key.name.startsWith(pathPrefix) || key.name.startsWith(verPrefix)
+                    }
+                    keysToRemove.forEach { prefs.remove(it) }
+                }
+                Unit
+            }
+        }
 
     private fun decodeScaledBitmap(uri: Uri, maxDimension: Int): Bitmap? {
         val resolver = context.contentResolver
@@ -155,6 +269,6 @@ class ProfileAvatarStore(private val context: Context) {
         return Bitmap.createBitmap(bitmap, x, y, size, size)
     }
 
-    private fun safeKey(uid: String): String =
-        uid.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(64).ifEmpty { "default" }
+    private fun safeKey(raw: String): String =
+        raw.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(64).ifEmpty { "default" }
 }
