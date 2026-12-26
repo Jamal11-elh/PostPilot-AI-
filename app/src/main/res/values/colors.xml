@@ -2,8 +2,10 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="midnight_navy_bg">#FF08131A</color>
-    <color name="primary_teal">#FF14B8A6</color>
-    <color name="cyan_accent">#FF22D3EE</color>
-    <color name="light_canvas_bg">#FFF3F7F9</color>
+    <color name="midnight_indigo_bg">#FF0B1020</color>
+    <color name="midnight_indigo_surface">#FF141C2F</color>
+    <color name="primary_indigo">#FF7667F8</color>
+    <color name="primary_indigo_light">#FF6855E8</color>
+    <color name="cyan_accent">#FF36C8F0</color>
+    <color name="light_canvas_bg">#FFF7F8FC</color>
 </resources>

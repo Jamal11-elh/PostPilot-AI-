@@ -3,6 +3,8 @@ package com.example.ui.dashboard
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -31,8 +34,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +92,10 @@ fun DashboardScreen(
     onOpenCreate: () -> Unit,
     onOpenCalendar: () -> Unit,
     onOpenLibrary: () -> Unit,
+    brands: List<BrandProfile> = emptyList(),
+    selectedBrandFilter: String? = activeBrand?.id,
+    onSelectBrandFilter: (String?) -> Unit = {},
+    brandLogoLocalCache: Map<String, LocalAvatarState> = emptyMap(),
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -129,7 +138,7 @@ fun DashboardScreen(
                                 displayName = displayName,
                                 avatarFilePath = avatarState.filePath,
                                 avatarVersion = avatarState.version,
-                                avatarUrl = avatarUrl,
+                                avatarUrl = null,
                                 size = 44.dp,
                                 contentDescription = profileStrings.tapToEditProfileHint,
                                 onClick = onOpenProfile,
@@ -328,7 +337,7 @@ fun DashboardScreen(
                                 brandName = activeBrand?.businessName ?: "P",
                                 logoFilePath = activeBrandLogoState?.filePath,
                                 logoVersion = activeBrandLogoState?.version ?: 0L,
-                                logoUrl = activeBrand?.logoUrl,
+                                logoUrl = null,
                                 size = 44.dp,
                                 cornerRadius = 12.dp,
                                 contentDescription = activeBrand?.businessName
@@ -376,6 +385,74 @@ fun DashboardScreen(
                                 tint = colors.primary,
                                 modifier = Modifier.size(20.dp)
                             )
+                        }
+                    }
+
+                    // 4b. Workspace Scope Filter (defaults to active brand; All brands option available)
+                    if (brands.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val allSelected = selectedBrandFilter == null
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (allSelected) colors.primarySoft else colors.elevatedSurface,
+                                border = BorderStroke(1.dp, if (allSelected) colors.primary else colors.border),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { onSelectBrandFilter(null) }
+                                    .testTag("dashboard_brand_filter_all")
+                            ) {
+                                Text(
+                                    text = studioStrings.allBrandsFilter,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (allSelected) colors.primary else colors.textSecondary,
+                                    fontWeight = if (allSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
+                            }
+                            brands.forEach { brand ->
+                                val selected = selectedBrandFilter == brand.id
+                                val logo = brandLogoLocalCache[brand.id]
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (selected) colors.primarySoft else colors.elevatedSurface,
+                                    border = BorderStroke(1.dp, if (selected) colors.primary else colors.border),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable { onSelectBrandFilter(brand.id) }
+                                        .testTag("dashboard_brand_filter_${brand.id}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        BrandLogoImage(
+                                            brandName = brand.businessName,
+                                            logoFilePath = logo?.filePath,
+                                            logoVersion = logo?.version ?: 0L,
+                                            logoUrl = null,
+                                            size = 20.dp,
+                                            cornerRadius = 6.dp,
+                                            contentDescription = brand.businessName
+                                        )
+                                        Text(
+                                            text = brand.businessName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (selected) colors.primary else colors.textSecondary,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 

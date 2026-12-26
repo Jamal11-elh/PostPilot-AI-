@@ -41,6 +41,7 @@ class Phase4UnitTest {
     fun buildCampaignCalendarInputs_mapsSequentialDatesAndLinksCampaign() {
         val campaign = CampaignRecord(
             id = "camp_launch_2026",
+            brandId = "brand_aurora",
             name = "Summer Drop",
             durationDays = 3,
             dailyPlan = listOf(
@@ -79,16 +80,19 @@ class Phase4UnitTest {
         assertEquals(SocialPlatform.INSTAGRAM, inputs[0].platform)
         assertEquals(ContentStatus.PLANNED, inputs[0].status)
         assertEquals("camp_launch_2026", inputs[0].linkedCampaignId)
+        assertEquals("brand_aurora", inputs[0].brandId)
         assertTrue(inputs[0].caption.contains("Something fresh arrives Friday."))
         assertTrue(inputs[0].caption.contains("CTA: Turn on reminders"))
         assertTrue(inputs[0].caption.contains("Visual: Warm sunlight flatlay"))
 
         assertEquals("2026-12-31", inputs[1].plannedDate)
         assertEquals(SocialPlatform.TIKTOK, inputs[1].platform)
+        assertEquals("brand_aurora", inputs[1].brandId)
         assertEquals("Studio packing clip", inputs[1].caption)
 
         assertEquals("2027-01-01", inputs[2].plannedDate)
         assertEquals(SocialPlatform.INSTAGRAM, inputs[2].platform)
+        assertEquals("brand_aurora", inputs[2].brandId)
     }
 
     @Test
@@ -123,6 +127,7 @@ class Phase4UnitTest {
             assertTrue(s.viewAll.isNotBlank())
             assertTrue(s.emptyRecentPosts.isNotBlank())
             assertTrue(s.emptyUpcomingDrafts.isNotBlank())
+            assertTrue(s.allBrandsFilter.isNotBlank())
         }
     }
 }

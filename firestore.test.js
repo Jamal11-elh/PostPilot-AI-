@@ -661,6 +661,7 @@ test("Phase 4: Campaign batch scheduling, draft duplicate, and move-date enforce
   for (const d of days) {
     validBatch.set(aliceDb.doc(`users/${ALICE_UID}/calendarPosts/${d.id}`), {
       userId: ALICE_UID,
+      brandId: "brand_aurora",
       title: d.title,
       caption: "Campaign draft caption",
       platform: d.platform,
@@ -673,16 +674,53 @@ test("Phase 4: Campaign batch scheduling, draft duplicate, and move-date enforce
   }
   await assertSucceeds(validBatch.commit());
 
-  // Duplicate draft on same date as draft
+  // Duplicate draft on same date preserving brandId as draft
   await assertSucceeds(
     aliceDb.doc(`users/${ALICE_UID}/calendarPosts/camp_day_1_copy`).set({
       userId: ALICE_UID,
+      brandId: "brand_aurora",
       title: "Day 1: Teaser (Copy)",
       caption: "Campaign draft caption",
       platform: "instagram",
       plannedDate: "2026-12-30",
       status: "draft",
       linkedCampaignId: "camp_launch_2026",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Explicit null brandId allowed (legacy / unassigned post)
+  await assertSucceeds(
+    aliceDb.doc(`users/${ALICE_UID}/calendarPosts/post_null_brand`).set({
+      userId: ALICE_UID,
+      brandId: null,
+      title: "Legacy Draft",
+      caption: "No brand assigned",
+      platform: "instagram",
+      plannedDate: "2026-12-31",
+      status: "draft",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Updating brandId to a valid ID succeeds; invalid brandId rejected
+  await assertSucceeds(
+    aliceDb.doc(`users/${ALICE_UID}/calendarPosts/post_null_brand`).update({
+      brandId: "brand_aurora",
+      updatedAt: pastDate(250),
+    })
+  );
+  await assertFails(
+    aliceDb.doc(`users/${ALICE_UID}/calendarPosts/post_invalid_brand`).set({
+      userId: ALICE_UID,
+      brandId: "bad/brand id!",
+      title: "Bad Brand",
+      caption: "Nope",
+      platform: "instagram",
+      plannedDate: "2026-12-31",
+      status: "draft",
       createdAt: now,
       updatedAt: now,
     })

@@ -188,7 +188,7 @@ fun CreateStudioScreen(
                                     brandName = activeBrand?.businessName ?: "P",
                                     logoFilePath = activeBrandLogoState?.filePath,
                                     logoVersion = activeBrandLogoState?.version ?: 0L,
-                                    logoUrl = activeBrand?.logoUrl,
+                                    logoUrl = null,
                                     size = 26.dp,
                                     cornerRadius = 8.dp,
                                     contentDescription = activeBrand?.businessName

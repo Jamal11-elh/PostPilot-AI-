@@ -33,8 +33,7 @@ interface LocalImageCache {
 
 /**
  * Persists compressed user avatars and brand logos inside app-private internal storage
- * as an offline/instant-load cache alongside Firebase Storage cloud persistence.
- * Also preserves legacy local-only avatar files created before cloud sync was added.
+ * so images survive app restarts without requiring Firebase Storage or cloud uploads.
  */
 class ProfileAvatarStore(private val context: Context) : LocalImageCache {
 

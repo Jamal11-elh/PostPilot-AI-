@@ -133,6 +133,7 @@ service cloud.firestore {
 
     function isValidCalendarPost(data, userId) {
       return data.userId == userId &&
+        (!('brandId' in data) || data.brandId == null || isValidId(data.brandId)) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
         data.caption is string && data.caption.size() <= 4000 &&
         isValidPlatform(data.platform) &&
@@ -256,14 +257,14 @@ service cloud.firestore {
 
         allow create: if isOwner(userId) && isValidId(postId) &&
           incoming().keys().hasAll(['userId', 'title', 'caption', 'platform', 'plannedDate', 'status', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['userId', 'title', 'caption', 'platform', 'plannedDate', 'status', 'linkedContentId', 'linkedCampaignId', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'brandId', 'title', 'caption', 'platform', 'plannedDate', 'status', 'linkedContentId', 'linkedCampaignId', 'createdAt', 'updatedAt']) &&
           isValidCalendarPost(incoming(), userId);
 
         allow update: if isOwner(userId) && isValidId(postId) &&
           isValidCalendarPost(incoming(), userId) &&
           incoming().userId == existing().userId &&
           incoming().createdAt == existing().createdAt &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'caption', 'platform', 'plannedDate', 'status', 'linkedContentId', 'linkedCampaignId', 'updatedAt']);
+          incoming().diff(existing()).affectedKeys().hasOnly(['brandId', 'title', 'caption', 'platform', 'plannedDate', 'status', 'linkedContentId', 'linkedCampaignId', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(postId);
       }

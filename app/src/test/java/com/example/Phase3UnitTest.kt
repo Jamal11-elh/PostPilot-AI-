@@ -39,7 +39,7 @@ class Phase3UnitTest {
     }
 
     @Test
-    fun contentLibraryHelper_filtersPostsByQueryPlatformStatusAndBrand() {
+    fun contentLibraryHelper_filtersPostsByQueryPlatformStatusAndBrandKeepingLegacyUnbranded() {
         val posts = listOf(
             GeneratedContentRecord(
                 id = "1",
@@ -60,15 +60,37 @@ class Phase3UnitTest {
                 mainCaption = "Retention beats acquisition.",
                 hashtags = listOf("#SaaS"),
                 status = "ready"
+            ),
+            GeneratedContentRecord(
+                id = "3",
+                brandId = null,
+                platform = "instagram",
+                topic = "Legacy Post Without Brand",
+                hook = "Old post",
+                mainCaption = "Still visible",
+                hashtags = listOf("#Legacy"),
+                status = "draft"
             )
         )
 
         assertEquals(1, ContentLibraryHelper.filterPosts(posts, "espresso", null, null, null).size)
         assertEquals(1, ContentLibraryHelper.filterPosts(posts, "#saas", null, null, null).size)
-        assertEquals(1, ContentLibraryHelper.filterPosts(posts, "", SocialPlatform.INSTAGRAM, null, null).size)
+        assertEquals(2, ContentLibraryHelper.filterPosts(posts, "", SocialPlatform.INSTAGRAM, null, null).size)
         assertEquals(1, ContentLibraryHelper.filterPosts(posts, "", null, ContentStatus.READY, null).size)
-        assertEquals(1, ContentLibraryHelper.filterPosts(posts, "", null, null, "brand_b").size)
+        // Filtering by brand_b keeps brand_b + legacy null brandId visible (2 items)
+        assertEquals(2, ContentLibraryHelper.filterPosts(posts, "", null, null, "brand_b").size)
+        // All brands (null) returns all 3 items
+        assertEquals(3, ContentLibraryHelper.filterPosts(posts, "", null, null, null).size)
         assertEquals(0, ContentLibraryHelper.filterPosts(posts, "", SocialPlatform.TIKTOK, null, null).size)
+
+        val calendarPosts = listOf(
+            com.example.core.model.CalendarPostRecord(id = "c1", brandId = "brand_a", title = "A"),
+            com.example.core.model.CalendarPostRecord(id = "c2", brandId = "brand_b", title = "B"),
+            com.example.core.model.CalendarPostRecord(id = "c3", brandId = null, title = "Legacy")
+        )
+        assertEquals(listOf("c1", "c3"), ContentLibraryHelper.filterCalendarPosts(calendarPosts, "brand_a").map { it.id })
+        assertEquals(listOf("c2", "c3"), ContentLibraryHelper.filterCalendarPosts(calendarPosts, "brand_b").map { it.id })
+        assertEquals(3, ContentLibraryHelper.filterCalendarPosts(calendarPosts, null).size)
     }
 
     @Test

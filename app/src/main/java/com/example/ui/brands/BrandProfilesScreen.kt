@@ -138,7 +138,7 @@ fun BrandProfilesScreen(
 
     val openLogoPicker: (BrandProfile) -> Unit = { brand ->
         val localPath = brandLogoLocalCache[brand.id]?.filePath
-        val hasLogo = (!localPath.isNullOrBlank() && File(localPath).exists()) || !brand.logoUrl.isNullOrBlank()
+        val hasLogo = !localPath.isNullOrBlank() && File(localPath).exists()
         logoSourceRequest = ImagePickRequest(
             targetKey = brand.id,
             shape = ImageCropShape.ROUNDED_SQUARE,
@@ -293,7 +293,7 @@ fun BrandProfilesScreen(
                                     displayName = resolvedName,
                                     avatarFilePath = avatarState.filePath,
                                     avatarVersion = avatarState.version,
-                                    avatarUrl = account.avatarUrl,
+                                    avatarUrl = null,
                                     isUploading = avatarUploadState is ImageUploadState.Uploading,
                                     uploadProgress = (avatarUploadState as? ImageUploadState.Uploading)?.progress ?: 0f,
                                     size = 58.dp,
@@ -775,7 +775,7 @@ private fun BrandCard(
     val profileStrings = LocalProfileStrings.current
     val colors = PostPilotTheme.colors
     val hasLocalFile = !localLogo?.filePath.isNullOrBlank() && File(localLogo!!.filePath!!).exists()
-    val hasLogo = hasLocalFile || !brand.logoUrl.isNullOrBlank()
+    val hasLogo = hasLocalFile
     val isUploading = uploadState is ImageUploadState.Uploading
     val uploadProgress = (uploadState as? ImageUploadState.Uploading)?.progress ?: 0f
 
@@ -799,7 +799,7 @@ private fun BrandCard(
                         brandName = brand.businessName,
                         logoFilePath = localLogo?.filePath,
                         logoVersion = localLogo?.version ?: 0L,
-                        logoUrl = brand.logoUrl,
+                        logoUrl = null,
                         isUploading = isUploading,
                         uploadProgress = uploadProgress,
                         size = 52.dp,
@@ -970,7 +970,7 @@ private fun BrandEditorDialog(
     var errorText by remember { mutableStateOf<String?>(null) }
     val fieldColors = appTextFieldColors()
     val hasLocalLogo = !localLogo?.filePath.isNullOrBlank() && File(localLogo!!.filePath!!).exists()
-    val hasLogo = hasLocalLogo || !initial?.logoUrl.isNullOrBlank()
+    val hasLogo = hasLocalLogo
     val isUploadingLogo = uploadState is ImageUploadState.Uploading
     val uploadProgress = (uploadState as? ImageUploadState.Uploading)?.progress ?: 0f
 
@@ -1008,7 +1008,7 @@ private fun BrandEditorDialog(
                                     brandName = name.ifBlank { initial.businessName },
                                     logoFilePath = localLogo?.filePath,
                                     logoVersion = localLogo?.version ?: 0L,
-                                    logoUrl = initial.logoUrl,
+                                    logoUrl = null,
                                     isUploading = isUploadingLogo,
                                     uploadProgress = uploadProgress,
                                     size = 56.dp,

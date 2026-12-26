@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,6 +110,7 @@ fun ContentLibraryScreen(
     onScheduleCampaign: (CampaignRecord, String, (Int) -> Unit) -> Unit,
     onOpenCreate: () -> Unit,
     onShowMessage: (String) -> Unit,
+    activeBrandId: String? = null,
     brandLogoLocalCache: Map<String, LocalAvatarState> = emptyMap(),
     modifier: Modifier = Modifier
 ) {
@@ -122,7 +124,11 @@ fun ContentLibraryScreen(
     var searchQuery by remember { mutableStateOf("") }
     var platformFilter by remember { mutableStateOf<SocialPlatform?>(null) }
     var statusFilter by remember { mutableStateOf<ContentStatus?>(null) }
-    var brandIdFilter by remember { mutableStateOf<String?>(null) }
+    var brandIdFilter by remember { mutableStateOf(activeBrandId) }
+
+    LaunchedEffect(activeBrandId) {
+        brandIdFilter = activeBrandId
+    }
 
     var editingPost by remember { mutableStateOf<GeneratedContentRecord?>(null) }
     var schedulingPost by remember { mutableStateOf<GeneratedContentRecord?>(null) }
@@ -253,8 +259,8 @@ fun ContentLibraryScreen(
                         }
                     }
 
-                    // Brand Filter Chips (if multiple brands)
-                    if (brands.size > 1) {
+                    // Brand Filter Chips (defaults to active brand; All brands option available)
+                    if (brands.isNotEmpty()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -262,9 +268,10 @@ fun ContentLibraryScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             FilterPill(
-                                label = s.libraryAllFilter,
+                                label = s.allBrandsFilter,
                                 selected = brandIdFilter == null,
-                                onClick = { brandIdFilter = null }
+                                onClick = { brandIdFilter = null },
+                                testTag = "library_brand_filter_all"
                             )
                             brands.forEach { brand ->
                                 val cachedLogo = brandLogoLocalCache[brand.id]
@@ -273,7 +280,8 @@ fun ContentLibraryScreen(
                                     selected = brandIdFilter == brand.id,
                                     leadingBrand = brand,
                                     leadingBrandLogo = cachedLogo,
-                                    onClick = { brandIdFilter = brand.id }
+                                    onClick = { brandIdFilter = brand.id },
+                                    testTag = "library_brand_filter_${brand.id}"
                                 )
                             }
                         }
@@ -426,6 +434,9 @@ fun ContentLibraryScreen(
         CalendarDraftDialog(
             initialDateIso = CalendarDateUtils.todayIso(),
             prefillContent = toSchedule,
+            brands = brands,
+            defaultBrandId = toSchedule.brandId ?: brandIdFilter ?: activeBrandId,
+            brandLogoLocalCache = brandLogoLocalCache,
             isBusy = isBusy,
             onDismiss = { schedulingPost = null },
             onSave = { input ->
@@ -505,6 +516,7 @@ private fun FilterPill(
     selected: Boolean,
     leadingBrand: BrandProfile? = null,
     leadingBrandLogo: LocalAvatarState? = null,
+    testTag: String? = null,
     onClick: () -> Unit
 ) {
     val colors = PostPilotTheme.colors
@@ -516,6 +528,7 @@ private fun FilterPill(
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
+            .let { if (testTag != null) it.testTag(testTag) else it }
     ) {
         Row(
             modifier = Modifier.padding(
@@ -532,7 +545,7 @@ private fun FilterPill(
                     brandName = leadingBrand.businessName,
                     logoFilePath = leadingBrandLogo?.filePath,
                     logoVersion = leadingBrandLogo?.version ?: 0L,
-                    logoUrl = leadingBrand.logoUrl,
+                    logoUrl = null,
                     size = 20.dp,
                     cornerRadius = 6.dp,
                     contentDescription = leadingBrand.businessName
@@ -606,7 +619,7 @@ private fun LibraryPostCard(
                             brandName = brand.businessName,
                             logoFilePath = brandLogo?.filePath,
                             logoVersion = brandLogo?.version ?: 0L,
-                            logoUrl = brand.logoUrl,
+                            logoUrl = null,
                             size = 20.dp,
                             cornerRadius = 6.dp,
                             contentDescription = brand.businessName
@@ -736,7 +749,7 @@ private fun LibraryCampaignCard(
                             brandName = brand.businessName,
                             logoFilePath = brandLogo?.filePath,
                             logoVersion = brandLogo?.version ?: 0L,
-                            logoUrl = brand.logoUrl,
+                            logoUrl = null,
                             size = 36.dp,
                             cornerRadius = 10.dp,
                             contentDescription = brand.businessName

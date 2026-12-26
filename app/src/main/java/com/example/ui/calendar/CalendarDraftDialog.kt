@@ -39,12 +39,15 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.core.localization.LocalAppStrings
 import com.example.core.localization.LocalStudioStrings
+import com.example.core.model.BrandProfile
 import com.example.core.model.CalendarDateUtils
 import com.example.core.model.CalendarPostInput
 import com.example.core.model.CalendarPostRecord
 import com.example.core.model.ContentStatus
 import com.example.core.model.GeneratedContentRecord
 import com.example.core.model.SocialPlatform
+import com.example.core.preferences.LocalAvatarState
+import com.example.ui.components.BrandLogoImage
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.create.StudioChipSelector
@@ -56,10 +59,13 @@ fun CalendarDraftDialog(
     initialDateIso: String,
     existingDraft: CalendarPostRecord? = null,
     prefillContent: GeneratedContentRecord? = null,
+    brands: List<BrandProfile> = emptyList(),
+    defaultBrandId: String? = null,
+    brandLogoLocalCache: Map<String, LocalAvatarState> = emptyMap(),
     isBusy: Boolean,
     onDismiss: () -> Unit,
     onSave: (CalendarPostInput) -> Unit,
-    onUpdate: ((postId: String, title: String, caption: String, platform: SocialPlatform, plannedDate: String, status: ContentStatus) -> Unit)? = null
+    onUpdate: ((postId: String, title: String, caption: String, platform: SocialPlatform, plannedDate: String, status: ContentStatus, brandId: String?) -> Unit)? = null
 ) {
     val s = LocalStudioStrings.current
     val appStrings = LocalAppStrings.current
@@ -97,6 +103,15 @@ fun CalendarDraftDialog(
     }
     var status by remember(existingDraft) {
         mutableStateOf(ContentStatus.fromKey(existingDraft?.status ?: ContentStatus.PLANNED.key))
+    }
+    var selectedBrandId by remember(existingDraft, prefillContent, defaultBrandId) {
+        mutableStateOf(
+            when {
+                existingDraft != null -> existingDraft.brandId
+                prefillContent != null -> prefillContent.brandId ?: defaultBrandId
+                else -> defaultBrandId
+            }
+        )
     }
     var errorText by remember { mutableStateOf<String?>(null) }
 
@@ -160,6 +175,70 @@ fun CalendarDraftDialog(
                     onSelect = { platform = it },
                     tagPrefix = "calendar_platform"
                 )
+
+                if (brands.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val allSelected = selectedBrandId.isNullOrBlank()
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (allSelected) colors.primarySoft else colors.elevatedSurface,
+                            border = BorderStroke(1.dp, if (allSelected) colors.primary else colors.border),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { selectedBrandId = null }
+                                .testTag("calendar_dialog_brand_none")
+                        ) {
+                            Text(
+                                text = s.noBrandSelected,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (allSelected) colors.primary else colors.textSecondary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                        brands.forEach { brand ->
+                            val isSelected = selectedBrandId == brand.id
+                            val logo = brandLogoLocalCache[brand.id]
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (isSelected) colors.primarySoft else colors.elevatedSurface,
+                                border = BorderStroke(1.dp, if (isSelected) colors.primary else colors.border),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { selectedBrandId = brand.id }
+                                    .testTag("calendar_dialog_brand_${brand.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    BrandLogoImage(
+                                        brandName = brand.businessName,
+                                        logoFilePath = logo?.filePath,
+                                        logoVersion = logo?.version ?: 0L,
+                                        logoUrl = null,
+                                        size = 20.dp,
+                                        cornerRadius = 6.dp,
+                                        contentDescription = brand.businessName
+                                    )
+                                    Text(
+                                        text = brand.businessName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (isSelected) colors.primary else colors.textSecondary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
 
                 Row(
                     modifier = Modifier
@@ -243,7 +322,8 @@ fun CalendarDraftDialog(
                                         caption.trim(),
                                         platform,
                                         plannedDate.trim(),
-                                        status
+                                        status,
+                                        selectedBrandId
                                     )
                                 }
                                 else -> {
@@ -254,6 +334,7 @@ fun CalendarDraftDialog(
                                             platform = platform,
                                             plannedDate = plannedDate.trim(),
                                             status = status,
+                                            brandId = selectedBrandId,
                                             linkedContentId = prefillContent?.id,
                                             linkedCampaignId = prefillContent?.campaignId
                                         )

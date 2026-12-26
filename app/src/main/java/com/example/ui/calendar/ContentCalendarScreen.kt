@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,13 +59,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.localization.LocalAppStrings
 import com.example.core.localization.LocalStudioStrings
+import com.example.core.model.BrandProfile
 import com.example.core.model.CalendarDateUtils
 import com.example.core.model.CalendarPostInput
 import com.example.core.model.CalendarPostRecord
+import com.example.core.model.ContentLibraryHelper
 import com.example.core.model.ContentStatus
 import com.example.core.model.SocialPlatform
 import com.example.core.model.UiState
+import com.example.core.preferences.LocalAvatarState
 import com.example.ui.components.AmbientAuroraBackground
+import com.example.ui.components.BrandLogoImage
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.IconSquircle
@@ -76,10 +83,13 @@ fun ContentCalendarScreen(
     calendarState: UiState<List<CalendarPostRecord>>,
     isBusy: Boolean,
     onCreateDraft: (CalendarPostInput, () -> Unit) -> Unit,
-    onUpdateDraft: (String, String, String, SocialPlatform, String, ContentStatus, () -> Unit) -> Unit,
+    onUpdateDraft: (String, String, String, SocialPlatform, String, ContentStatus, String?, () -> Unit) -> Unit,
     onDuplicateDraft: (CalendarPostRecord) -> Unit,
     onMoveDraftDate: (CalendarPostRecord, String, () -> Unit) -> Unit,
     onDeleteDraft: (String) -> Unit,
+    brands: List<BrandProfile> = emptyList(),
+    activeBrandId: String? = null,
+    brandLogoLocalCache: Map<String, LocalAvatarState> = emptyMap(),
     modifier: Modifier = Modifier
 ) {
     val s = LocalStudioStrings.current
@@ -92,13 +102,22 @@ fun ContentCalendarScreen(
     var displayYear by remember { mutableIntStateOf(initialYm.first) }
     var displayMonth by remember { mutableIntStateOf(initialYm.second) }
     var selectedDate by remember { mutableStateOf(today) }
+    var brandIdFilter by remember { mutableStateOf(activeBrandId) }
+
+    LaunchedEffect(activeBrandId) {
+        brandIdFilter = activeBrandId
+    }
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingDraft by remember { mutableStateOf<CalendarPostRecord?>(null) }
     var movingDraft by remember { mutableStateOf<CalendarPostRecord?>(null) }
     var deletingDraft by remember { mutableStateOf<CalendarPostRecord?>(null) }
 
-    val posts: List<CalendarPostRecord> = (calendarState as? UiState.Success)?.data ?: emptyList()
+    val brandMap = remember(brands) { brands.associateBy { it.id } }
+    val allPosts: List<CalendarPostRecord> = (calendarState as? UiState.Success)?.data ?: emptyList()
+    val posts = remember(allPosts, brandIdFilter) {
+        ContentLibraryHelper.filterCalendarPosts(allPosts, brandIdFilter)
+    }
     val postsByDate = remember(posts) { posts.groupBy { it.plannedDate } }
     val visiblePosts = remember(posts, selectedDate, viewMode, today) {
         when (viewMode) {
@@ -171,6 +190,74 @@ fun ContentCalendarScreen(
                             color = colors.warning,
                             modifier = Modifier.weight(1f)
                         )
+                    }
+
+                    // Brand Filter Row (defaults to active brand; All brands option available)
+                    if (brands.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val allSelected = brandIdFilter == null
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (allSelected) colors.primarySoft else colors.elevatedSurface,
+                                border = BorderStroke(1.dp, if (allSelected) colors.primary else colors.border),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { brandIdFilter = null }
+                                    .testTag("calendar_brand_filter_all")
+                            ) {
+                                Text(
+                                    text = s.allBrandsFilter,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (allSelected) colors.primary else colors.textSecondary,
+                                    fontWeight = if (allSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
+                            }
+                            brands.forEach { brand ->
+                                val selected = brandIdFilter == brand.id
+                                val logo = brandLogoLocalCache[brand.id]
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (selected) colors.primarySoft else colors.elevatedSurface,
+                                    border = BorderStroke(1.dp, if (selected) colors.primary else colors.border),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable { brandIdFilter = brand.id }
+                                        .testTag("calendar_brand_filter_${brand.id}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        BrandLogoImage(
+                                            brandName = brand.businessName,
+                                            logoFilePath = logo?.filePath,
+                                            logoVersion = logo?.version ?: 0L,
+                                            logoUrl = null,
+                                            size = 20.dp,
+                                            cornerRadius = 6.dp,
+                                            contentDescription = brand.businessName
+                                        )
+                                        Text(
+                                            text = brand.businessName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (selected) colors.primary else colors.textSecondary,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     // View Mode Switcher
@@ -310,8 +397,11 @@ fun ContentCalendarScreen(
                                 }
                             } else {
                                 visiblePosts.forEach { post ->
+                                    val draftBrand = post.brandId?.let { brandMap[it] }
                                     CalendarDraftCard(
                                         draft = post,
+                                        brand = draftBrand,
+                                        brandLogo = draftBrand?.id?.let { brandLogoLocalCache[it] },
                                         onDuplicate = { onDuplicateDraft(post) },
                                         onMoveDate = { movingDraft = post },
                                         onEdit = { editingDraft = post },
@@ -330,6 +420,9 @@ fun ContentCalendarScreen(
     if (showCreateDialog) {
         CalendarDraftDialog(
             initialDateIso = selectedDate,
+            brands = brands,
+            defaultBrandId = brandIdFilter ?: activeBrandId,
+            brandLogoLocalCache = brandLogoLocalCache,
             isBusy = isBusy,
             onDismiss = { showCreateDialog = false },
             onSave = { input ->
@@ -346,11 +439,14 @@ fun ContentCalendarScreen(
         CalendarDraftDialog(
             initialDateIso = toEdit.plannedDate,
             existingDraft = toEdit,
+            brands = brands,
+            defaultBrandId = activeBrandId,
+            brandLogoLocalCache = brandLogoLocalCache,
             isBusy = isBusy,
             onDismiss = { editingDraft = null },
             onSave = {},
-            onUpdate = { id, title, caption, platform, date, status ->
-                onUpdateDraft(id, title, caption, platform, date, status) {
+            onUpdate = { id, title, caption, platform, date, status, brandId ->
+                onUpdateDraft(id, title, caption, platform, date, status, brandId) {
                     editingDraft = null
                     selectedDate = date
                 }
@@ -603,6 +699,8 @@ private fun WeekStripCard(
 @Composable
 private fun CalendarDraftCard(
     draft: CalendarPostRecord,
+    brand: BrandProfile?,
+    brandLogo: LocalAvatarState?,
     onDuplicate: () -> Unit,
     onMoveDate: () -> Unit,
     onEdit: () -> Unit,
@@ -648,6 +746,29 @@ private fun CalendarDraftCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textSecondary
                 )
+            }
+            if (brand != null && brand.businessName.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    BrandLogoImage(
+                        brandName = brand.businessName,
+                        logoFilePath = brandLogo?.filePath,
+                        logoVersion = brandLogo?.version ?: 0L,
+                        logoUrl = null,
+                        size = 18.dp,
+                        cornerRadius = 5.dp,
+                        contentDescription = brand.businessName
+                    )
+                    Text(
+                        text = brand.businessName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             Text(
                 text = draft.title,

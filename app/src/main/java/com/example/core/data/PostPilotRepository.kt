@@ -765,6 +765,7 @@ class PostPilotRepository(
             require(CalendarDateUtils.isValidIsoDate(safeDate)) { "Date must use YYYY-MM-DD format" }
             val safePlatform = input.platform.key.lowercase(Locale.US)
                 .takeIf { it in ALLOWED_PLATFORMS } ?: SocialPlatform.INSTAGRAM.key
+            val safeBrandId = input.brandId?.takeIf { it.matches(VALID_ID_REGEX) }
             val safeLinkedContent = input.linkedContentId?.takeIf { it.matches(VALID_ID_REGEX) }
             val safeLinkedCampaign = input.linkedCampaignId?.takeIf { it.matches(VALID_ID_REGEX) }
 
@@ -772,6 +773,7 @@ class PostPilotRepository(
             path = docRef.path
             val payload = mapOf(
                 "userId" to uid,
+                "brandId" to safeBrandId,
                 "title" to safeTitle,
                 "caption" to input.caption.trim().take(4000),
                 "platform" to safePlatform,
@@ -809,12 +811,14 @@ class PostPilotRepository(
                 require(CalendarDateUtils.isValidIsoDate(safeDate)) { "Date must use YYYY-MM-DD format" }
                 val safePlatform = input.platform.key.lowercase(Locale.US)
                     .takeIf { it in ALLOWED_PLATFORMS } ?: SocialPlatform.INSTAGRAM.key
+                val safeBrandId = input.brandId?.takeIf { it.matches(VALID_ID_REGEX) }
                 val safeLinkedContent = input.linkedContentId?.takeIf { it.matches(VALID_ID_REGEX) }
                 val safeLinkedCampaign = input.linkedCampaignId?.takeIf { it.matches(VALID_ID_REGEX) }
 
                 val docRef = colRef.document()
                 val payload = mapOf(
                     "userId" to uid,
+                    "brandId" to safeBrandId,
                     "title" to safeTitle,
                     "caption" to input.caption.trim().take(4000),
                     "platform" to safePlatform,
@@ -843,7 +847,9 @@ class PostPilotRepository(
         caption: String,
         platform: SocialPlatform,
         plannedDate: String,
-        status: ContentStatus
+        status: ContentStatus,
+        brandId: String? = null,
+        updateBrandId: Boolean = false
     ): Result<Unit> {
         var path = "users/unauthenticated/calendarPosts/$postId"
         return try {
@@ -856,16 +862,18 @@ class PostPilotRepository(
 
             val docRef = userDoc(uid).collection("calendarPosts").document(postId)
             path = docRef.path
-            docRef.update(
-                mapOf(
-                    "title" to safeTitle,
-                    "caption" to caption.trim().take(4000),
-                    "platform" to platform.key,
-                    "plannedDate" to safeDate,
-                    "status" to status.key,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val updates = mutableMapOf<String, Any?>(
+                "title" to safeTitle,
+                "caption" to caption.trim().take(4000),
+                "platform" to platform.key,
+                "plannedDate" to safeDate,
+                "status" to status.key,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (updateBrandId) {
+                updates["brandId"] = brandId?.takeIf { it.matches(VALID_ID_REGEX) }
+            }
+            docRef.update(updates).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

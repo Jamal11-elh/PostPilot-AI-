@@ -113,7 +113,7 @@ fun EditProfileDialog(
     var errorText by remember { mutableStateOf<String?>(null) }
 
     val hasLocalFile = !avatarState.filePath.isNullOrBlank() && File(avatarState.filePath).exists()
-    val hasAvatar = hasLocalFile || !account.avatarUrl.isNullOrBlank()
+    val hasAvatar = hasLocalFile
     val isUploadingPhoto = avatarUploadState is ImageUploadState.Uploading
     val uploadProgress = (avatarUploadState as? ImageUploadState.Uploading)?.progress ?: 0f
 
@@ -204,7 +204,7 @@ fun EditProfileDialog(
                             displayName = displayName.ifBlank { fallbackDisplayName },
                             avatarFilePath = avatarState.filePath,
                             avatarVersion = avatarState.version,
-                            avatarUrl = account.avatarUrl,
+                            avatarUrl = null,
                             isUploading = isUploadingPhoto,
                             uploadProgress = uploadProgress,
                             size = 88.dp,

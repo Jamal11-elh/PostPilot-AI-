@@ -42,7 +42,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.core.data.FirebaseMediaStorageRepository
 import com.example.core.data.PostPilotRepository
 import com.example.core.data.attemptAutoSignIn
 import com.example.core.data.clearSavedCredentialState
@@ -58,6 +57,7 @@ import com.example.core.localization.stringsFor
 import com.example.core.localization.studioStringsFor
 import com.example.core.model.BrandProfile
 import com.example.core.model.CalendarDateUtils
+import com.example.core.model.ContentLibraryHelper
 import com.example.core.model.UiState
 import com.example.core.preferences.AuthSessionPreferences
 import com.example.core.preferences.LocalAvatarState
@@ -83,7 +83,6 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -134,7 +133,7 @@ private fun PostPilotRootApp() {
                 email = user.email,
                 displayName = user.displayName,
                 uid = user.uid,
-                avatarUrl = user.photoUrl?.toString()
+                avatarUrl = null
             )
         }
     }
@@ -205,7 +204,7 @@ private fun PostPilotRootApp() {
                                     email = signedInUser.email,
                                     displayName = signedInUser.displayName,
                                     uid = signedInUser.uid,
-                                    avatarUrl = signedInUser.photoUrl?.toString()
+                                    avatarUrl = null
                                 )
                             }
                         }
@@ -215,7 +214,7 @@ private fun PostPilotRootApp() {
                     rememberedDisplayName = authState.lastDisplayName,
                     rememberedAvatarFilePath = rememberedLocalAvatar.filePath,
                     rememberedAvatarVersion = rememberedLocalAvatar.version,
-                    rememberedAvatarUrl = authState.lastAvatarUrl,
+                    rememberedAvatarUrl = null,
                     rememberEmailEnabled = authState.rememberEmail,
                     onToggleRememberEmail = { enabled ->
                         scope.launch {
@@ -301,10 +300,6 @@ private fun AuthenticatedWorkspace(
             initializer {
                 val db = FirebaseFirestore.getInstance(databaseId)
                 val repo = PostPilotRepository(db)
-                val storageRepo = FirebaseMediaStorageRepository(
-                    storage = FirebaseStorage.getInstance(),
-                    auth = Firebase.auth
-                )
                 PostPilotViewModel(
                     uid = uid,
                     displayName = displayName,
@@ -312,10 +307,10 @@ private fun AuthenticatedWorkspace(
                     initialLocale = selectedLocale,
                     repository = repo,
                     initialStrings = strings,
-                    mediaStorageRepository = storageRepo,
+                    mediaStorageRepository = null,
                     localImageCache = avatarStore,
                     initialProfileStrings = profileStrings,
-                    initialPhotoUrl = initialPhotoUrl
+                    initialPhotoUrl = null
                 )
             }
         }
@@ -389,20 +384,33 @@ private fun AuthenticatedWorkspace(
                     BackHandler { currentDestination = AppDestination.DASHBOARD }
                 }
 
-                LaunchedEffect(account.avatarUrl) {
-                    authPrefs.updateAvatarUrl(account.avatarUrl)
+                LaunchedEffect(uid) {
+                    authPrefs.updateAvatarUrl(null)
                 }
 
                 val brands: List<BrandProfile> = (brandsState as? UiState.Success)?.data ?: emptyList()
                 val activeBrand = brands.firstOrNull { it.id == account.activeBrandId } ?: brands.firstOrNull()
+                var dashboardBrandFilter by remember { mutableStateOf(activeBrand?.id) }
+                LaunchedEffect(activeBrand?.id) {
+                    dashboardBrandFilter = activeBrand?.id
+                }
                 val allPosts = (generatedContentState as? UiState.Success)?.data ?: emptyList()
                 val allCampaigns = (campaignsState as? UiState.Success)?.data ?: emptyList()
                 val allDrafts = (calendarPostsState as? UiState.Success)?.data ?: emptyList()
-                val todayIso = remember { CalendarDateUtils.todayIso() }
-                val upcomingDrafts = remember(allDrafts, todayIso) {
-                    allDrafts.filter { it.plannedDate >= todayIso }.sortedBy { it.plannedDate }.take(3)
+                val scopedPosts = remember(allPosts, dashboardBrandFilter) {
+                    allPosts.filter { ContentLibraryHelper.matchesBrandFilter(it.brandId, dashboardBrandFilter) }
                 }
-                val recentPosts = remember(allPosts) { allPosts.take(3) }
+                val scopedCampaigns = remember(allCampaigns, dashboardBrandFilter) {
+                    allCampaigns.filter { ContentLibraryHelper.matchesBrandFilter(it.brandId, dashboardBrandFilter) }
+                }
+                val scopedDrafts = remember(allDrafts, dashboardBrandFilter) {
+                    ContentLibraryHelper.filterCalendarPosts(allDrafts, dashboardBrandFilter)
+                }
+                val todayIso = remember { CalendarDateUtils.todayIso() }
+                val upcomingDrafts = remember(scopedDrafts, todayIso) {
+                    scopedDrafts.filter { it.plannedDate >= todayIso }.sortedBy { it.plannedDate }.take(3)
+                }
+                val recentPosts = remember(scopedPosts) { scopedPosts.take(3) }
 
                 AdaptiveAppShell(
                     currentDestination = currentDestination,
@@ -413,13 +421,13 @@ private fun AuthenticatedWorkspace(
                         AppDestination.DASHBOARD -> DashboardScreen(
                             displayName = account.displayName.ifBlank { displayName },
                             avatarState = avatarState,
-                            avatarUrl = account.avatarUrl,
+                            avatarUrl = null,
                             activeBrand = activeBrand,
                             activeBrandLogoState = activeBrand?.id?.let { brandLogoLocalCache[it] },
                             brandCount = brands.size,
-                            savedPostsCount = allPosts.size,
-                            campaignsCount = allCampaigns.size,
-                            plannedDraftsCount = allDrafts.size,
+                            savedPostsCount = scopedPosts.size,
+                            campaignsCount = scopedCampaigns.size,
+                            plannedDraftsCount = scopedDrafts.size,
                             recentPosts = recentPosts,
                             upcomingDrafts = upcomingDrafts,
                             subscription = subscription,
@@ -429,6 +437,10 @@ private fun AuthenticatedWorkspace(
                             onOpenCreate = { currentDestination = AppDestination.CREATE },
                             onOpenCalendar = { currentDestination = AppDestination.CALENDAR },
                             onOpenLibrary = { currentDestination = AppDestination.LIBRARY },
+                            brands = brands,
+                            selectedBrandFilter = dashboardBrandFilter,
+                            onSelectBrandFilter = { dashboardBrandFilter = it },
+                            brandLogoLocalCache = brandLogoLocalCache,
                             modifier = contentModifier
                         )
                         AppDestination.CREATE -> CreateStudioScreen(
@@ -451,8 +463,18 @@ private fun AuthenticatedWorkspace(
                             onCreateDraft = { input, onDone ->
                                 viewModel.createCalendarPost(input, onDone)
                             },
-                            onUpdateDraft = { id, title, caption, platform, date, status, onDone ->
-                                viewModel.updateCalendarPost(id, title, caption, platform, date, status, onDone)
+                            onUpdateDraft = { id, title, caption, platform, date, status, brandId, onDone ->
+                                viewModel.updateCalendarPost(
+                                    postId = id,
+                                    title = title,
+                                    caption = caption,
+                                    platform = platform,
+                                    plannedDate = date,
+                                    status = status,
+                                    brandId = brandId,
+                                    updateBrandId = true,
+                                    onSuccess = onDone
+                                )
                             },
                             onDuplicateDraft = { draft ->
                                 viewModel.duplicateCalendarPost(draft)
@@ -461,6 +483,9 @@ private fun AuthenticatedWorkspace(
                                 viewModel.moveCalendarPostDate(draft, newDate, onDone)
                             },
                             onDeleteDraft = { id -> viewModel.deleteCalendarPost(id) },
+                            brands = brands,
+                            activeBrandId = activeBrand?.id,
+                            brandLogoLocalCache = brandLogoLocalCache,
                             modifier = contentModifier
                         )
                         AppDestination.LIBRARY -> ContentLibraryScreen(
@@ -483,6 +508,7 @@ private fun AuthenticatedWorkspace(
                             onShowMessage = { message ->
                                 scope.launch { snackbarHostState.showSnackbar(message) }
                             },
+                            activeBrandId = activeBrand?.id,
                             brandLogoLocalCache = brandLogoLocalCache,
                             modifier = contentModifier
                         )
@@ -518,10 +544,7 @@ private fun AuthenticatedWorkspace(
                                 viewModel.uploadBrandLogo(brandId, jpegBytes)
                             },
                             onRemoveBrandLogo = { brandId ->
-                                val targetBrand = brands.firstOrNull { it.id == brandId }
-                                val hasStorageObject = !targetBrand?.logoStoragePath.isNullOrBlank() ||
-                                    targetBrand?.logoUrl.orEmpty().contains("firebasestorage")
-                                viewModel.removeBrandLogo(brandId, hasStorageObject = hasStorageObject)
+                                viewModel.removeBrandLogo(brandId, hasStorageObject = false)
                             },
                             onDismissBrandLogoError = { brandId ->
                                 viewModel.clearBrandLogoUploadState(brandId)
@@ -551,9 +574,7 @@ private fun AuthenticatedWorkspace(
                             viewModel.uploadUserAvatar(jpegBytes)
                         },
                         onRemovePhoto = {
-                            val hasStorageObject = !account.avatarStoragePath.isNullOrBlank() ||
-                                account.avatarUrl.orEmpty().contains("firebasestorage")
-                            viewModel.removeUserAvatar(hasStorageObject = hasStorageObject)
+                            viewModel.removeUserAvatar(hasStorageObject = false)
                         },
                         onDismissUploadError = {
                             viewModel.clearAvatarUploadState()
@@ -583,7 +604,7 @@ private fun AuthenticatedWorkspace(
                         errorMessage = deleteAccountError,
                         displayName = account.displayName.ifBlank { displayName },
                         avatarState = avatarState,
-                        avatarUrl = account.avatarUrl,
+                        avatarUrl = null,
                         onDismiss = {
                             if (!isDeletingAccount) {
                                 showDeleteAccountDialog = false

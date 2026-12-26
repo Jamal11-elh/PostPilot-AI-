@@ -24,6 +24,7 @@ enum class ContentStatus(val key: String, val label: String) {
 data class CalendarPostRecord(
     @DocumentId val id: String = "",
     val userId: String = "",
+    val brandId: String? = null,
     val title: String = "",
     val caption: String = "",
     val platform: String = SocialPlatform.INSTAGRAM.key,
@@ -41,6 +42,7 @@ data class CalendarPostInput(
     val platform: SocialPlatform,
     val plannedDate: String,
     val status: ContentStatus = ContentStatus.PLANNED,
+    val brandId: String? = null,
     val linkedContentId: String? = null,
     val linkedCampaignId: String? = null
 )
@@ -176,6 +178,15 @@ object CalendarDateUtils {
  * Pure formatting and filtering helpers shared by Content Library and unit tests.
  */
 object ContentLibraryHelper {
+    /**
+     * Brand filter rule that keeps legacy items without a brandId visible
+     * when filtering by a specific active brand. Passing null shows all brands.
+     */
+    fun matchesBrandFilter(itemBrandId: String?, selectedBrandId: String?): Boolean =
+        selectedBrandId.isNullOrBlank() ||
+            itemBrandId.isNullOrBlank() ||
+            itemBrandId == selectedBrandId
+
     fun filterPosts(
         posts: List<GeneratedContentRecord>,
         query: String,
@@ -189,7 +200,7 @@ object ContentLibraryHelper {
                 post.platform.equals(platformFilter.key, ignoreCase = true)
             val matchesStatus = statusFilter == null ||
                 post.status.equals(statusFilter.key, ignoreCase = true)
-            val matchesBrand = brandIdFilter == null || post.brandId == brandIdFilter
+            val matchesBrand = matchesBrandFilter(post.brandId, brandIdFilter)
             val matchesQuery = q.isEmpty() ||
                 post.topic.lowercase(Locale.US).contains(q) ||
                 post.hook.lowercase(Locale.US).contains(q) ||
@@ -206,7 +217,7 @@ object ContentLibraryHelper {
     ): List<CampaignRecord> {
         val q = query.trim().lowercase(Locale.US)
         return campaigns.filter { camp ->
-            val matchesBrand = brandIdFilter == null || camp.brandId == brandIdFilter
+            val matchesBrand = matchesBrandFilter(camp.brandId, brandIdFilter)
             val matchesQuery = q.isEmpty() ||
                 camp.name.lowercase(Locale.US).contains(q) ||
                 camp.objective.lowercase(Locale.US).contains(q) ||
@@ -214,6 +225,13 @@ object ContentLibraryHelper {
                 camp.productOrService.lowercase(Locale.US).contains(q)
             matchesBrand && matchesQuery
         }
+    }
+
+    fun filterCalendarPosts(
+        posts: List<CalendarPostRecord>,
+        brandIdFilter: String?
+    ): List<CalendarPostRecord> = posts.filter { post ->
+        matchesBrandFilter(post.brandId, brandIdFilter)
     }
 
     fun formatPostExport(post: GeneratedContentRecord): String = buildString {
@@ -250,6 +268,7 @@ object ContentLibraryHelper {
             CalendarDateUtils.todayIso()
         }
         val campaignId = campaign.id.takeIf { it.isNotBlank() }
+        val brandId = campaign.brandId?.takeIf { it.isNotBlank() }
         return campaign.dailyPlan.take(30).mapIndexed { idx, map ->
             val parsedDay = when (val raw = map["day"]) {
                 is Number -> raw.toInt()
@@ -295,6 +314,7 @@ object ContentLibraryHelper {
                 platform = platform,
                 plannedDate = plannedDate,
                 status = ContentStatus.PLANNED,
+                brandId = brandId,
                 linkedCampaignId = campaignId
             )
         }
