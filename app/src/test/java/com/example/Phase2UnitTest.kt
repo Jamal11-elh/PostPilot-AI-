@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.core.ai.AiResponseParser
+import com.example.core.model.BrandColorUtils
 import com.example.core.model.BrandProfile
 import com.example.core.model.CampaignDayPlan
 import com.example.core.model.ContentFormat
@@ -155,5 +156,75 @@ class Phase2UnitTest {
         assertEquals("Here is what we learned building this.", map["caption"])
         assertEquals("Ask us anything below", map["callToAction"])
         assertEquals("Candid desk portrait", map["visualDirection"])
+    }
+
+    @Test
+    fun brandColorUtils_validatesAndNormalizesHexColors() {
+        assertTrue(BrandColorUtils.isValidHex("#0F766E"))
+        assertTrue(BrandColorUtils.isValidHex(" #c2410c "))
+        assertFalse(BrandColorUtils.isValidHex("teal"))
+        assertFalse(BrandColorUtils.isValidHex("#FFF"))
+        assertFalse(BrandColorUtils.isValidHex("#GGGGGG"))
+        assertFalse(BrandColorUtils.isValidHex(null))
+
+        assertEquals("#C2410C", BrandColorUtils.normalizeHex(" #c2410c "))
+        assertEquals(null, BrandColorUtils.normalizeHex("invalid"))
+        assertEquals(null, BrandColorUtils.normalizeHex(""))
+    }
+
+    @Test
+    fun buildBrandContext_isolatesTwoBrandsIncludingBrandColors() {
+        val brandA = BrandProfile(
+            id = "brand_aurora",
+            userId = "u1",
+            businessName = "Aurora Roasters",
+            description = "Small-batch specialty coffee roasted in Lyon.",
+            audience = "Urban home brewers",
+            toneOfVoice = "Warm & editorial",
+            preferredLanguage = "fr",
+            guidelines = "Lead with origin stories.",
+            wordsToUse = listOf("single-origin", "crafted"),
+            wordsToAvoid = listOf("cheap", "instant"),
+            visualReferenceNote = "Sunlit ceramic cups on slate",
+            primaryColorHex = "#c2410c",
+            secondaryColorHex = "#ca8a04"
+        )
+        val brandB = BrandProfile(
+            id = "brand_northwind",
+            userId = "u1",
+            businessName = "Northwind Gear",
+            description = "Ultralight technical packs for alpine trails.",
+            audience = "Weekend mountaineers",
+            toneOfVoice = "Crisp & technical",
+            preferredLanguage = "en",
+            guidelines = "Highlight seam strength and pack weight.",
+            wordsToUse = listOf("weatherproof", "ultralight"),
+            wordsToAvoid = listOf("luxury", "delicate"),
+            visualReferenceNote = "Misty ridgeline action photography",
+            primaryColorHex = "#1D4ED8",
+            secondaryColorHex = null
+        )
+
+        val ctxA = AiResponseParser.buildBrandContext(brandA)
+        val ctxB = AiResponseParser.buildBrandContext(brandB)
+
+        // Brand A assertions
+        assertTrue(ctxA.contains("Aurora Roasters"))
+        assertTrue(ctxA.contains("single-origin, crafted"))
+        assertTrue(ctxA.contains("cheap, instant"))
+        assertTrue(ctxA.contains("Primary #C2410C, Secondary #CA8A04"))
+        assertFalse(ctxA.contains("Northwind Gear"))
+        assertFalse(ctxA.contains("weatherproof"))
+        assertFalse(ctxA.contains("#1D4ED8"))
+
+        // Brand B assertions
+        assertTrue(ctxB.contains("Northwind Gear"))
+        assertTrue(ctxB.contains("weatherproof, ultralight"))
+        assertTrue(ctxB.contains("luxury, delicate"))
+        assertTrue(ctxB.contains("Primary #1D4ED8"))
+        assertFalse(ctxB.contains("Secondary"))
+        assertFalse(ctxB.contains("Aurora Roasters"))
+        assertFalse(ctxB.contains("single-origin"))
+        assertFalse(ctxB.contains("#C2410C"))
     }
 }

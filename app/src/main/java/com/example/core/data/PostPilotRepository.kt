@@ -2,6 +2,7 @@ package com.example.core.data
 
 import com.example.core.firebase.OperationType
 import com.example.core.firebase.handleFirestoreError
+import com.example.core.model.BrandColorUtils
 import com.example.core.model.BrandProfile
 import com.example.core.model.BrandProfileInput
 import com.example.core.model.CalendarDateUtils
@@ -416,6 +417,8 @@ class PostPilotRepository(
                 "wordsToUse" to sanitizeChipList(input.wordsToUse, 30),
                 "wordsToAvoid" to sanitizeChipList(input.wordsToAvoid, 30),
                 "visualReferenceNote" to input.visualReferenceNote?.trim()?.takeIf { it.isNotEmpty() }?.take(500),
+                "primaryColorHex" to BrandColorUtils.normalizeHex(input.primaryColorHex),
+                "secondaryColorHex" to BrandColorUtils.normalizeHex(input.secondaryColorHex),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }
@@ -441,7 +444,7 @@ class PostPilotRepository(
 
             val docRef = userDoc(uid).collection("brandProfiles").document(brandId)
             path = docRef.path
-            val updateMap = mutableMapOf<String, Any>(
+            val updateMap = mutableMapOf<String, Any?>(
                 "businessName" to name,
                 "description" to input.description.trim().take(1000),
                 "audience" to input.audience.trim().take(500),
@@ -450,6 +453,8 @@ class PostPilotRepository(
                 "guidelines" to input.guidelines.trim().take(1500),
                 "wordsToUse" to sanitizeChipList(input.wordsToUse, 30),
                 "wordsToAvoid" to sanitizeChipList(input.wordsToAvoid, 30),
+                "primaryColorHex" to BrandColorUtils.normalizeHex(input.primaryColorHex),
+                "secondaryColorHex" to BrandColorUtils.normalizeHex(input.secondaryColorHex),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             val visualNote = input.visualReferenceNote?.trim()?.take(500)

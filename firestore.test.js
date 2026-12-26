@@ -280,6 +280,34 @@ test("Businesses & BrandProfiles: Kotlin create, list, update, delete work for o
     })
   );
 
+  // Optional brand identity hex colors: valid hex, null clear, and invalid hex rejected
+  await assertSucceeds(
+    aliceDb.doc(`users/${ALICE_UID}/brandProfiles/brand_1`).update({
+      primaryColorHex: "#0F766E",
+      secondaryColorHex: "#C2410C",
+      updatedAt: pastDate(410),
+    })
+  );
+  await assertFails(
+    aliceDb.doc(`users/${ALICE_UID}/brandProfiles/brand_1`).update({
+      primaryColorHex: "teal",
+      updatedAt: pastDate(405),
+    })
+  );
+  await assertFails(
+    aliceDb.doc(`users/${ALICE_UID}/brandProfiles/brand_1`).update({
+      secondaryColorHex: "#FFF",
+      updatedAt: pastDate(404),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.doc(`users/${ALICE_UID}/brandProfiles/brand_1`).update({
+      primaryColorHex: null,
+      secondaryColorHex: null,
+      updatedAt: pastDate(400),
+    })
+  );
+
   // Reject `@DocumentId` id field injection on create
   await assertFails(
     aliceDb.doc(`users/${ALICE_UID}/brandProfiles/brand_2`).set({

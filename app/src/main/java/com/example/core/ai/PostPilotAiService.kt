@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.util.Log
 import com.example.core.config.AiModelConfig
 import com.example.core.config.GeminiModelSpec
+import com.example.core.model.BrandColorUtils
 import com.example.core.model.BrandProfile
 import com.example.core.model.CampaignDayPlan
 import com.example.core.model.CampaignRequest
@@ -164,6 +165,15 @@ object AiResponseParser {
             if (brand.wordsToUse.isNotEmpty()) appendLine("- Words to USE when natural: ${brand.wordsToUse.joinToString(", ")}")
             if (brand.wordsToAvoid.isNotEmpty()) appendLine("- Words to STRICTLY AVOID: ${brand.wordsToAvoid.joinToString(", ")}")
             if (!brand.visualReferenceNote.isNullOrBlank()) appendLine("- Visual Direction: ${brand.visualReferenceNote}")
+            val primaryHex = BrandColorUtils.normalizeHex(brand.primaryColorHex)
+            val secondaryHex = BrandColorUtils.normalizeHex(brand.secondaryColorHex)
+            val colorParts = buildList {
+                if (primaryHex != null) add("Primary $primaryHex")
+                if (secondaryHex != null) add("Secondary $secondaryHex")
+            }
+            if (colorParts.isNotEmpty()) {
+                appendLine("- Brand Colors: ${colorParts.joinToString(", ")}")
+            }
         }.trim()
     }
 

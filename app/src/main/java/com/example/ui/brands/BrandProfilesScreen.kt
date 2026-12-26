@@ -1,7 +1,9 @@
 package com.example.ui.brands
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -66,6 +69,7 @@ import com.example.core.billing.BillingProvider
 import com.example.core.localization.AppLocale
 import com.example.core.localization.LocalAppStrings
 import com.example.core.localization.LocalProfileStrings
+import com.example.core.model.BrandColorUtils
 import com.example.core.model.BrandProfile
 import com.example.core.model.BrandProfileInput
 import com.example.core.model.ImageUploadState
@@ -822,6 +826,46 @@ private fun BrandCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.primary
                         )
+                        val primaryBrandColor = remember(brand.primaryColorHex) {
+                            parseBrandColorOrNull(brand.primaryColorHex)
+                        }
+                        val secondaryBrandColor = remember(brand.secondaryColorHex) {
+                            parseBrandColorOrNull(brand.secondaryColorHex)
+                        }
+                        if (primaryBrandColor != null || secondaryBrandColor != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                if (primaryBrandColor != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(primaryBrandColor)
+                                            .border(1.dp, colors.borderStrong, CircleShape)
+                                    )
+                                }
+                                if (secondaryBrandColor != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(secondaryBrandColor)
+                                            .border(1.dp, colors.borderStrong, CircleShape)
+                                    )
+                                }
+                                Text(
+                                    text = listOfNotNull(
+                                        BrandColorUtils.normalizeHex(brand.primaryColorHex),
+                                        BrandColorUtils.normalizeHex(brand.secondaryColorHex)
+                                    ).joinToString(" · "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textMuted
+                                )
+                            }
+                        }
                     }
                 }
                 if (isActive) {
@@ -963,6 +1007,12 @@ private fun BrandEditorDialog(
     var language by remember { mutableStateOf(initial?.preferredLanguage ?: defaultLocale) }
     var guidelines by remember { mutableStateOf(initial?.guidelines.orEmpty()) }
     var visualNote by remember { mutableStateOf(initial?.visualReferenceNote.orEmpty()) }
+    var primaryColorHex by remember {
+        mutableStateOf(BrandColorUtils.normalizeHex(initial?.primaryColorHex))
+    }
+    var secondaryColorHex by remember {
+        mutableStateOf(BrandColorUtils.normalizeHex(initial?.secondaryColorHex))
+    }
     var wordsToUse by remember { mutableStateOf(initial?.wordsToUse ?: emptyList()) }
     var wordsToAvoid by remember { mutableStateOf(initial?.wordsToAvoid ?: emptyList()) }
     var newUseWord by remember { mutableStateOf("") }
@@ -1160,6 +1210,17 @@ private fun BrandEditorDialog(
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
+                BrandColorPickerSection(
+                    title = strings.brandColorsLabel,
+                    hint = strings.brandColorsHint,
+                    primaryLabel = strings.brandPrimaryColorLabel,
+                    secondaryLabel = strings.brandSecondaryColorLabel,
+                    clearLabel = strings.clearColorLabel,
+                    selectedPrimary = primaryColorHex,
+                    selectedSecondary = secondaryColorHex,
+                    onSelectPrimary = { primaryColorHex = it },
+                    onSelectSecondary = { secondaryColorHex = it }
+                )
                 if (errorText != null) {
                     Text(errorText.orEmpty(), color = colors.error, style = MaterialTheme.typography.bodySmall)
                 }
@@ -1182,7 +1243,9 @@ private fun BrandEditorDialog(
                                 guidelines = guidelines,
                                 wordsToUse = wordsToUse,
                                 wordsToAvoid = wordsToAvoid,
-                                visualReferenceNote = visualNote.ifBlank { null }
+                                visualReferenceNote = visualNote.ifBlank { null },
+                                primaryColorHex = primaryColorHex,
+                                secondaryColorHex = secondaryColorHex
                             )
                         )
                     }
@@ -1244,3 +1307,141 @@ private fun ChipListEditor(
         }
     }
 }
+
+private fun parseBrandColorOrNull(hex: String?): Color? {
+    val normalized = BrandColorUtils.normalizeHex(hex) ?: return null
+    return try {
+        Color(android.graphics.Color.parseColor(normalized))
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BrandColorPickerSection(
+    title: String,
+    hint: String,
+    primaryLabel: String,
+    secondaryLabel: String,
+    clearLabel: String,
+    selectedPrimary: String?,
+    selectedSecondary: String?,
+    onSelectPrimary: (String?) -> Unit,
+    onSelectSecondary: (String?) -> Unit
+) {
+    val colors = PostPilotTheme.colors
+    Surface(
+        color = colors.elevatedSurface,
+        border = BorderStroke(1.dp, colors.border),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.textPrimary,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textMuted
+            )
+            BrandColorSwatchRow(
+                label = primaryLabel,
+                clearLabel = clearLabel,
+                selectedHex = selectedPrimary,
+                tagPrefix = "brand_primary_color",
+                onSelect = onSelectPrimary
+            )
+            BrandColorSwatchRow(
+                label = secondaryLabel,
+                clearLabel = clearLabel,
+                selectedHex = selectedSecondary,
+                tagPrefix = "brand_secondary_color",
+                onSelect = onSelectSecondary
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BrandColorSwatchRow(
+    label: String,
+    clearLabel: String,
+    selectedHex: String?,
+    tagPrefix: String,
+    onSelect: (String?) -> Unit
+) {
+    val colors = PostPilotTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (selectedHex != null) "$label · $selectedHex" else label,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.textSecondary
+            )
+            if (selectedHex != null) {
+                TextButton(
+                    onClick = { onSelect(null) },
+                    modifier = Modifier.testTag("${tagPrefix}_clear")
+                ) {
+                    Text(clearLabel, color = colors.primary)
+                }
+            }
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
+        ) {
+            BrandColorUtils.PRESET_SWATCHES.forEach { hex ->
+                val swatchColor = remember(hex) { parseBrandColorOrNull(hex) ?: colors.primary }
+                val isSelected = selectedHex.equals(hex, ignoreCase = true)
+                val checkTint = if (
+                    (0.2126f * swatchColor.red + 0.7152f * swatchColor.green + 0.0722f * swatchColor.blue) > 0.5f
+                ) Color.Black else Color.White
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable { onSelect(if (isSelected) null else hex) }
+                        .testTag("${tagPrefix}_${hex.removePrefix("#").lowercase()}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(swatchColor)
+                            .border(
+                                width = if (isSelected) 2.5.dp else 1.dp,
+                                color = if (isSelected) colors.textPrimary else colors.borderStrong,
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "$label $hex",
+                                tint = checkTint,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

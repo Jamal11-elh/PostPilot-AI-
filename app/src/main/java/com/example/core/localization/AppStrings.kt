@@ -179,7 +179,12 @@ data class AppStrings(
     val msgDraftMovedFmt: String,
     val errMoveDraft: String,
     val copySuffix: String,
-    val draftFallbackTitle: String
+    val draftFallbackTitle: String,
+    val brandColorsLabel: String,
+    val brandColorsHint: String,
+    val brandPrimaryColorLabel: String,
+    val brandSecondaryColorLabel: String,
+    val clearColorLabel: String
 )
 
 val LocalAppStrings = staticCompositionLocalOf { englishStrings }
@@ -350,7 +355,12 @@ val englishStrings = AppStrings(
     msgDraftMovedFmt = "Moved draft to %1\$s.",
     errMoveDraft = "Could not move draft date",
     copySuffix = " (Copy)",
-    draftFallbackTitle = "Draft"
+    draftFallbackTitle = "Draft",
+    brandColorsLabel = "Brand colors (optional)",
+    brandColorsHint = "Saved for your brand identity and AI visual concepts. Does not change the app theme.",
+    brandPrimaryColorLabel = "Primary color",
+    brandSecondaryColorLabel = "Secondary color",
+    clearColorLabel = "Clear"
 )
 
 val frenchStrings = AppStrings(
@@ -512,7 +522,12 @@ val frenchStrings = AppStrings(
     msgDraftMovedFmt = "Brouillon déplacé au %1\$s.",
     errMoveDraft = "Impossible de déplacer la date",
     copySuffix = " (Copie)",
-    draftFallbackTitle = "Brouillon"
+    draftFallbackTitle = "Brouillon",
+    brandColorsLabel = "Couleurs de marque (optionnel)",
+    brandColorsHint = "Enregistrées pour votre identité et les concepts visuels IA. Ne modifie pas le thème de l'app.",
+    brandPrimaryColorLabel = "Couleur principale",
+    brandSecondaryColorLabel = "Couleur secondaire",
+    clearColorLabel = "Effacer"
 )
 
 val spanishStrings = AppStrings(
@@ -674,7 +689,12 @@ val spanishStrings = AppStrings(
     msgDraftMovedFmt = "Borrador movido a %1\$s.",
     errMoveDraft = "No se pudo mover la fecha",
     copySuffix = " (Copia)",
-    draftFallbackTitle = "Borrador"
+    draftFallbackTitle = "Borrador",
+    brandColorsLabel = "Colores de marca (opcional)",
+    brandColorsHint = "Guardados para tu identidad y los conceptos visuales IA. No cambia el tema de la app.",
+    brandPrimaryColorLabel = "Color principal",
+    brandSecondaryColorLabel = "Color secundario",
+    clearColorLabel = "Limpiar"
 )
 
 val arabicStrings = AppStrings(
@@ -836,5 +856,10 @@ val arabicStrings = AppStrings(
     msgDraftMovedFmt = "تم نقل المسودة إلى %1\$s.",
     errMoveDraft = "تعذر نقل تاريخ المسودة",
     copySuffix = " (نسخة)",
-    draftFallbackTitle = "مسودة"
+    draftFallbackTitle = "مسودة",
+    brandColorsLabel = "ألوان العلامة (اختياري)",
+    brandColorsHint = "تُحفظ لهوية علامتك والأفكار البصرية للذكاء الاصطناعي. لا تغيّر مظهر التطبيق.",
+    brandPrimaryColorLabel = "اللون الأساسي",
+    brandSecondaryColorLabel = "اللون الثانوي",
+    clearColorLabel = "مسح"
 )

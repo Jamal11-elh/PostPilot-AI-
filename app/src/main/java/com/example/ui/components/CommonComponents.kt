@@ -72,8 +72,8 @@ import com.example.ui.theme.PostPilotTheme
 import java.io.File
 
 /**
- * Calm enterprise background using Midnight Indigo (#0B1020) or cool off-white (#F7F8FC)
- * with a whisper-soft Indigo atmospheric wash.
+ * Calm enterprise background using Midnight Navy (#08131A) or blue-tinted off-white (#F3F7F9)
+ * with a whisper-soft Teal atmospheric wash.
  */
 @Composable
 fun AmbientAuroraBackground(

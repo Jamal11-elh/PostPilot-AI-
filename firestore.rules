@@ -45,6 +45,10 @@ service cloud.firestore {
       return value is list && value.size() <= maxItems && (value.size() == 0 || value[0] is string);
     }
 
+    function isValidOptionalHexColor(value) {
+      return value == null || (value is string && value.matches('^#[0-9A-Fa-f]{6}$'));
+    }
+
     // --- Validation Blueprints (Anti-Update-Gap) ---
     function isValidUserAccount(data, userId) {
       return data.userId == userId &&
@@ -93,6 +97,8 @@ service cloud.firestore {
         (!('logoStoragePath' in data) || data.logoStoragePath == null || (data.logoStoragePath is string && data.logoStoragePath.size() <= 400)) &&
         (!('logoUrl' in data) || data.logoUrl == null || (data.logoUrl is string && data.logoUrl.size() <= 1000 && data.logoUrl.matches('^https://.+'))) &&
         (!('visualReferenceNote' in data) || data.visualReferenceNote == null || (data.visualReferenceNote is string && data.visualReferenceNote.size() <= 500)) &&
+        (!('primaryColorHex' in data) || isValidOptionalHexColor(data.primaryColorHex)) &&
+        (!('secondaryColorHex' in data) || isValidOptionalHexColor(data.secondaryColorHex)) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -200,14 +206,14 @@ service cloud.firestore {
 
         allow create: if isOwner(userId) && isValidId(brandId) &&
           incoming().keys().hasAll(['userId', 'businessName', 'description', 'audience', 'toneOfVoice', 'preferredLanguage', 'guidelines', 'wordsToUse', 'wordsToAvoid', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['userId', 'businessName', 'description', 'audience', 'toneOfVoice', 'preferredLanguage', 'guidelines', 'wordsToUse', 'wordsToAvoid', 'logoStoragePath', 'logoUrl', 'visualReferenceNote', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'businessName', 'description', 'audience', 'toneOfVoice', 'preferredLanguage', 'guidelines', 'wordsToUse', 'wordsToAvoid', 'logoStoragePath', 'logoUrl', 'visualReferenceNote', 'primaryColorHex', 'secondaryColorHex', 'createdAt', 'updatedAt']) &&
           isValidBrandProfile(incoming(), userId);
 
         allow update: if isOwner(userId) && isValidId(brandId) &&
           isValidBrandProfile(incoming(), userId) &&
           incoming().userId == existing().userId &&
           incoming().createdAt == existing().createdAt &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'description', 'audience', 'toneOfVoice', 'preferredLanguage', 'guidelines', 'wordsToUse', 'wordsToAvoid', 'logoStoragePath', 'logoUrl', 'visualReferenceNote', 'updatedAt']);
+          incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'description', 'audience', 'toneOfVoice', 'preferredLanguage', 'guidelines', 'wordsToUse', 'wordsToAvoid', 'logoStoragePath', 'logoUrl', 'visualReferenceNote', 'primaryColorHex', 'secondaryColorHex', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(brandId);
       }

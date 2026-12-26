@@ -117,6 +117,8 @@ data class BrandProfile(
     val logoStoragePath: String? = null,
     val logoUrl: String? = null,
     val visualReferenceNote: String? = null,
+    val primaryColorHex: String? = null,
+    val secondaryColorHex: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -169,5 +171,32 @@ data class BrandProfileInput(
     val guidelines: String,
     val wordsToUse: List<String>,
     val wordsToAvoid: List<String>,
-    val visualReferenceNote: String?
+    val visualReferenceNote: String?,
+    val primaryColorHex: String? = null,
+    val secondaryColorHex: String? = null
 )
+
+object BrandColorUtils {
+    private val HEX_COLOR_REGEX = Regex("^#[0-9A-Fa-f]{6}$")
+
+    val PRESET_SWATCHES: List<String> = listOf(
+        "#0F766E",
+        "#0284C7",
+        "#1D4ED8",
+        "#4F46E5",
+        "#15803D",
+        "#CA8A04",
+        "#C2410C",
+        "#BE123C",
+        "#475569",
+        "#111827"
+    )
+
+    fun isValidHex(value: String?): Boolean =
+        value != null && HEX_COLOR_REGEX.matches(value.trim())
+
+    fun normalizeHex(value: String?): String? {
+        val trimmed = value?.trim() ?: return null
+        return if (HEX_COLOR_REGEX.matches(trimmed)) trimmed.uppercase() else null
+    }
+}
