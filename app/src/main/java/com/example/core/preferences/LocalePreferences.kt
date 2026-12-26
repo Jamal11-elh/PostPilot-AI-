@@ -20,6 +20,8 @@ data class RememberedAccountState(
     val rememberEmail: Boolean = true,
     val lastEmail: String? = null,
     val lastDisplayName: String? = null,
+    val lastUid: String? = null,
+    val lastAvatarUrl: String? = null,
     val explicitlySignedOut: Boolean = false,
     val isLoaded: Boolean = false
 )
@@ -56,6 +58,8 @@ class AuthSessionPreferences(private val context: Context) {
     private val rememberEmailKey = booleanPreferencesKey("remember_email")
     private val lastEmailKey = stringPreferencesKey("last_signed_in_email")
     private val lastDisplayNameKey = stringPreferencesKey("last_signed_in_name")
+    private val lastUidKey = stringPreferencesKey("last_signed_in_uid")
+    private val lastAvatarUrlKey = stringPreferencesKey("last_signed_in_avatar_url")
     private val explicitlySignedOutKey = booleanPreferencesKey("explicitly_signed_out")
 
     val stateFlow: Flow<RememberedAccountState> = context.postPilotDataStore.data.map { prefs ->
@@ -64,6 +68,8 @@ class AuthSessionPreferences(private val context: Context) {
             rememberEmail = remember,
             lastEmail = if (remember) prefs[lastEmailKey]?.takeIf { it.isNotBlank() } else null,
             lastDisplayName = if (remember) prefs[lastDisplayNameKey]?.takeIf { it.isNotBlank() } else null,
+            lastUid = if (remember) prefs[lastUidKey]?.takeIf { it.isNotBlank() } else null,
+            lastAvatarUrl = if (remember) prefs[lastAvatarUrlKey]?.takeIf { it.isNotBlank() } else null,
             explicitlySignedOut = prefs[explicitlySignedOutKey] ?: false,
             isLoaded = true
         )
@@ -75,11 +81,18 @@ class AuthSessionPreferences(private val context: Context) {
             if (!enabled) {
                 prefs.remove(lastEmailKey)
                 prefs.remove(lastDisplayNameKey)
+                prefs.remove(lastUidKey)
+                prefs.remove(lastAvatarUrlKey)
             }
         }
     }
 
-    suspend fun recordSignIn(email: String?, displayName: String?) {
+    suspend fun recordSignIn(
+        email: String?,
+        displayName: String?,
+        uid: String? = null,
+        avatarUrl: String? = null
+    ) {
         context.postPilotDataStore.edit { prefs ->
             prefs[explicitlySignedOutKey] = false
             val remember = prefs[rememberEmailKey] ?: true
@@ -89,6 +102,15 @@ class AuthSessionPreferences(private val context: Context) {
                     prefs[lastDisplayNameKey] = displayName.trim()
                 } else {
                     prefs.remove(lastDisplayNameKey)
+                }
+                if (!uid.isNullOrBlank()) {
+                    prefs[lastUidKey] = uid.trim()
+                } else {
+                    prefs.remove(lastUidKey)
+                }
+                val safeAvatar = avatarUrl?.trim()?.takeIf { it.startsWith("https://") }
+                if (safeAvatar != null) {
+                    prefs[lastAvatarUrlKey] = safeAvatar
                 }
             }
         }
@@ -105,12 +127,28 @@ class AuthSessionPreferences(private val context: Context) {
         }
     }
 
+    suspend fun updateAvatarUrl(avatarUrl: String?) {
+        context.postPilotDataStore.edit { prefs ->
+            val remember = prefs[rememberEmailKey] ?: true
+            if (remember && !prefs[lastEmailKey].isNullOrBlank()) {
+                val safeAvatar = avatarUrl?.trim()?.takeIf { it.startsWith("https://") }
+                if (safeAvatar != null) {
+                    prefs[lastAvatarUrlKey] = safeAvatar
+                } else {
+                    prefs.remove(lastAvatarUrlKey)
+                }
+            }
+        }
+    }
+
     suspend fun recordExplicitSignOut(keepRememberedEmail: Boolean) {
         context.postPilotDataStore.edit { prefs ->
             prefs[explicitlySignedOutKey] = true
             if (!keepRememberedEmail) {
                 prefs.remove(lastEmailKey)
                 prefs.remove(lastDisplayNameKey)
+                prefs.remove(lastUidKey)
+                prefs.remove(lastAvatarUrlKey)
             }
         }
     }
@@ -119,6 +157,8 @@ class AuthSessionPreferences(private val context: Context) {
         context.postPilotDataStore.edit { prefs ->
             prefs.remove(lastEmailKey)
             prefs.remove(lastDisplayNameKey)
+            prefs.remove(lastUidKey)
+            prefs.remove(lastAvatarUrlKey)
         }
     }
 }

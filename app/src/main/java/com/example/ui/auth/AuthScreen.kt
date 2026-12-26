@@ -77,6 +77,7 @@ import com.example.core.localization.AppLocale
 import com.example.core.localization.LocalAppStrings
 import com.example.ui.components.BrandMarkIcon
 import com.example.ui.components.PostPilotWordmark
+import com.example.ui.components.UserAvatar
 import com.example.ui.theme.PostPilotTheme
 
 @Immutable
@@ -152,6 +153,9 @@ fun AuthScreen(
     credentialManager: CredentialManager? = null,
     rememberedEmail: String? = null,
     rememberedDisplayName: String? = null,
+    rememberedAvatarFilePath: String? = null,
+    rememberedAvatarVersion: Long = 0L,
+    rememberedAvatarUrl: String? = null,
     rememberEmailEnabled: Boolean = true,
     onToggleRememberEmail: (Boolean) -> Unit = {},
     onForgetRememberedAccount: () -> Unit = {}
@@ -384,25 +388,16 @@ fun AuthScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        val initialLetter = (rememberedDisplayName ?: rememberedEmail)
-                                            .trim()
-                                            .firstOrNull()
-                                            ?.uppercase() ?: "P"
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(CircleShape)
-                                                .background(colors.primarySoft)
-                                                .border(1.dp, colors.primary.copy(alpha = 0.4f), CircleShape),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = initialLetter,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = colors.primary,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        }
+                                        UserAvatar(
+                                            displayName = rememberedDisplayName?.takeIf { it.isNotBlank() }
+                                                ?: rememberedEmail,
+                                            avatarFilePath = rememberedAvatarFilePath,
+                                            avatarVersion = rememberedAvatarVersion,
+                                            avatarUrl = rememberedAvatarUrl,
+                                            size = 34.dp,
+                                            contentDescription = rememberedDisplayName ?: rememberedEmail,
+                                            modifier = Modifier.testTag("remembered_account_avatar")
+                                        )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = rememberedDisplayName?.takeIf { it.isNotBlank() }

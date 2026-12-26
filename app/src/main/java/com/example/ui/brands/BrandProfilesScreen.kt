@@ -666,12 +666,23 @@ fun BrandProfilesScreen(
             )
         }
         is BrandEditorTarget.Edit -> {
+            val latestBrand = brands.firstOrNull { it.id == target.brand.id } ?: target.brand
             BrandEditorDialog(
-                initial = target.brand,
+                initial = latestBrand,
                 defaultLocale = selectedLocale.code,
+                localLogo = brandLogoLocalCache[latestBrand.id],
+                uploadState = brandLogoUploadStates[latestBrand.id] ?: ImageUploadState.Idle,
+                onPickLogo = { openLogoPicker(latestBrand) },
+                onRequestRemoveLogo = {
+                    logoRemoveRequest = ImageRemoveRequest(
+                        targetKey = latestBrand.id,
+                        shape = ImageCropShape.ROUNDED_SQUARE
+                    )
+                },
+                onDismissUploadError = { onDismissBrandLogoError(latestBrand.id) },
                 onDismiss = { showEditorFor = null },
                 onSave = { input ->
-                    onUpdateBrand(target.brand.id, input) { showEditorFor = null }
+                    onUpdateBrand(latestBrand.id, input) { showEditorFor = null }
                 }
             )
         }
@@ -934,10 +945,16 @@ private fun BrandCard(
 private fun BrandEditorDialog(
     initial: BrandProfile?,
     defaultLocale: String,
+    localLogo: LocalAvatarState? = null,
+    uploadState: ImageUploadState = ImageUploadState.Idle,
+    onPickLogo: () -> Unit = {},
+    onRequestRemoveLogo: () -> Unit = {},
+    onDismissUploadError: () -> Unit = {},
     onDismiss: () -> Unit,
     onSave: (BrandProfileInput) -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val profileStrings = LocalProfileStrings.current
     val colors = PostPilotTheme.colors
     var name by remember { mutableStateOf(initial?.businessName.orEmpty()) }
     var description by remember { mutableStateOf(initial?.description.orEmpty()) }
@@ -952,6 +969,10 @@ private fun BrandEditorDialog(
     var newAvoidWord by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
     val fieldColors = appTextFieldColors()
+    val hasLocalLogo = !localLogo?.filePath.isNullOrBlank() && File(localLogo!!.filePath!!).exists()
+    val hasLogo = hasLocalLogo || !initial?.logoUrl.isNullOrBlank()
+    val isUploadingLogo = uploadState is ImageUploadState.Uploading
+    val uploadProgress = (uploadState as? ImageUploadState.Uploading)?.progress ?: 0f
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -968,6 +989,80 @@ private fun BrandEditorDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (initial != null) {
+                    Surface(
+                        color = colors.elevatedSurface,
+                        border = BorderStroke(1.dp, colors.border),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                BrandLogoImage(
+                                    brandName = name.ifBlank { initial.businessName },
+                                    logoFilePath = localLogo?.filePath,
+                                    logoVersion = localLogo?.version ?: 0L,
+                                    logoUrl = initial.logoUrl,
+                                    isUploading = isUploadingLogo,
+                                    uploadProgress = uploadProgress,
+                                    size = 56.dp,
+                                    cornerRadius = 14.dp,
+                                    contentDescription = profileStrings.brandLogoContentDescription,
+                                    showEditBadge = true,
+                                    onClick = if (isUploadingLogo) null else onPickLogo,
+                                    modifier = Modifier.testTag("brand_editor_logo_preview")
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = profileStrings.brandLogoContentDescription,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = colors.textPrimary,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = onPickLogo,
+                                            enabled = !isUploadingLogo,
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, colors.borderStrong),
+                                            modifier = Modifier.testTag("brand_editor_pick_logo")
+                                        ) {
+                                            Text(
+                                                if (hasLogo) profileStrings.brandLogoReplaceButton
+                                                else profileStrings.brandLogoButton
+                                            )
+                                        }
+                                        if (hasLogo) {
+                                            TextButton(
+                                                onClick = onRequestRemoveLogo,
+                                                enabled = !isUploadingLogo,
+                                                modifier = Modifier.testTag("brand_editor_remove_logo")
+                                            ) {
+                                                Text(profileStrings.removePhoto, color = colors.error)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            ImageUploadStatusBar(
+                                state = uploadState,
+                                onDismissError = onDismissUploadError
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it; errorText = null },

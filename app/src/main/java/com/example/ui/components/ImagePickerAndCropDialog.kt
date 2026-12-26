@@ -63,6 +63,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -189,17 +190,36 @@ fun BrandLogoImage(
                     model = request,
                     contentDescription = contentDescription ?: brandName,
                     contentScale = ContentScale.Crop,
+                    onError = { state ->
+                        android.util.Log.w(
+                            "PostPilotImage",
+                            "Failed to load local brand logo ($brandName): ${state.result.throwable.message}"
+                        )
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             } else if (hasRemoteUrl) {
+                val cacheKey = if (logoVersion > 0L) {
+                    "brand_logo_url_${logoUrl}_$logoVersion"
+                } else {
+                    "brand_logo_url_$logoUrl"
+                }
                 val request = ImageRequest.Builder(context)
                     .data(logoUrl)
+                    .memoryCacheKey(cacheKey)
+                    .diskCacheKey(cacheKey)
                     .crossfade(true)
                     .build()
                 AsyncImage(
                     model = request,
                     contentDescription = contentDescription ?: brandName,
                     contentScale = ContentScale.Crop,
+                    onError = { state ->
+                        android.util.Log.w(
+                            "PostPilotImage",
+                            "Failed to load remote brand logo ($brandName, $logoUrl): ${state.result.throwable.message}"
+                        )
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -363,16 +383,44 @@ fun ImagePickerCoordinator(
     val scope = rememberCoroutineScope()
     val profileStrings = LocalProfileStrings.current
 
-    var activeTarget by remember { mutableStateOf<ImagePickRequest?>(null) }
-    var tempCameraFile by remember { mutableStateOf<File?>(null) }
+    var savedTargetKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var savedTargetShapeName by rememberSaveable { mutableStateOf(ImageCropShape.CIRCLE.name) }
+    var savedTargetHasExisting by rememberSaveable { mutableStateOf(false) }
+    var savedTargetTitle by rememberSaveable { mutableStateOf("") }
+    var savedTargetSubtitle by rememberSaveable { mutableStateOf<String?>(null) }
+    var tempCameraFilePath by rememberSaveable { mutableStateOf<String?>(null) }
     var isDecoding by remember { mutableStateOf(false) }
     var isCompressing by remember { mutableStateOf(false) }
     var cropBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
+    val activeTarget: ImagePickRequest? = savedTargetKey?.let { key ->
+        ImagePickRequest(
+            targetKey = key,
+            shape = runCatching { ImageCropShape.valueOf(savedTargetShapeName) }
+                .getOrDefault(ImageCropShape.CIRCLE),
+            hasExistingImage = savedTargetHasExisting,
+            title = savedTargetTitle,
+            subtitle = savedTargetSubtitle
+        )
+    }
+
+    fun setActiveTarget(request: ImagePickRequest?) {
+        if (request == null) {
+            savedTargetKey = null
+            savedTargetSubtitle = null
+        } else {
+            savedTargetKey = request.targetKey
+            savedTargetShapeName = request.shape.name
+            savedTargetHasExisting = request.hasExistingImage
+            savedTargetTitle = request.title
+            savedTargetSubtitle = request.subtitle
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
-            ImageProcessingHelper.cleanupTempCameraFile(tempCameraFile)
-            tempCameraFile = null
+            // Only recycle the in-memory preview bitmap; do NOT delete tempCameraFilePath here
+            // because Activity recreation while returning from the system Camera needs the file.
             cropBitmap?.takeIf { !it.isRecycled }?.recycle()
             cropBitmap = null
         }
@@ -381,14 +429,16 @@ fun ImagePickerCoordinator(
     fun clearCropSession() {
         cropBitmap?.takeIf { !it.isRecycled }?.recycle()
         cropBitmap = null
-        ImageProcessingHelper.cleanupTempCameraFile(tempCameraFile)
-        tempCameraFile = null
+        tempCameraFilePath?.let { path ->
+            ImageProcessingHelper.cleanupTempCameraFile(File(path))
+        }
+        tempCameraFilePath = null
         isDecoding = false
         isCompressing = false
     }
 
     fun loadSelectedUri(uri: Uri, target: ImagePickRequest) {
-        activeTarget = target
+        setActiveTarget(target)
         isDecoding = true
         scope.launch {
             ImageProcessingHelper.loadOrientedPreviewBitmap(context, uri)
@@ -415,8 +465,13 @@ fun ImagePickerCoordinator(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         val target = activeTarget
-        if (uri != null && target != null) {
-            loadSelectedUri(uri, target)
+        if (uri != null) {
+            if (target != null) {
+                loadSelectedUri(uri, target)
+            } else {
+                android.util.Log.w("PostPilotImage", "Gallery returned URI but activeTarget was null.")
+                onError(profileStrings.errPickerLostState)
+            }
         }
     }
 
@@ -424,12 +479,22 @@ fun ImagePickerCoordinator(
         contract = ActivityResultContracts.TakePicture()
     ) { captured ->
         val target = activeTarget
-        val file = tempCameraFile
-        if (captured && target != null && file != null && file.exists()) {
-            loadSelectedUri(Uri.fromFile(file), target)
+        val file = tempCameraFilePath?.let(::File)
+        if (captured) {
+            if (target != null && file != null && file.exists()) {
+                loadSelectedUri(Uri.fromFile(file), target)
+            } else {
+                android.util.Log.w(
+                    "PostPilotImage",
+                    "Camera returned success but target=$target or file=${file?.exists()} unavailable."
+                )
+                ImageProcessingHelper.cleanupTempCameraFile(file)
+                tempCameraFilePath = null
+                onError(profileStrings.errPickerLostState)
+            }
         } else {
             ImageProcessingHelper.cleanupTempCameraFile(file)
-            tempCameraFile = null
+            tempCameraFilePath = null
         }
     }
 
@@ -440,26 +505,26 @@ fun ImagePickerCoordinator(
             hasExistingImage = sourceRequest.hasExistingImage,
             onDismiss = onDismissSource,
             onChooseGallery = {
-                activeTarget = sourceRequest
+                setActiveTarget(sourceRequest)
                 onDismissSource()
                 galleryLauncher.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
             },
             onTakePhoto = {
-                activeTarget = sourceRequest
+                setActiveTarget(sourceRequest)
                 onDismissSource()
                 try {
                     val (uri, file) = ImageProcessingHelper.createTempCameraUri(context)
-                    tempCameraFile = file
+                    tempCameraFilePath = file.absolutePath
                     cameraLauncher.launch(uri)
                 } catch (_: ActivityNotFoundException) {
-                    ImageProcessingHelper.cleanupTempCameraFile(tempCameraFile)
-                    tempCameraFile = null
+                    tempCameraFilePath?.let { ImageProcessingHelper.cleanupTempCameraFile(File(it)) }
+                    tempCameraFilePath = null
                     onError(profileStrings.errCameraUnavailable)
                 } catch (_: Exception) {
-                    ImageProcessingHelper.cleanupTempCameraFile(tempCameraFile)
-                    tempCameraFile = null
+                    tempCameraFilePath?.let { ImageProcessingHelper.cleanupTempCameraFile(File(it)) }
+                    tempCameraFilePath = null
                     onError(profileStrings.errCameraUnavailable)
                 }
             },
@@ -512,7 +577,7 @@ fun ImagePickerCoordinator(
             onDismiss = {
                 if (!isCompressing) {
                     clearCropSession()
-                    activeTarget = null
+                    setActiveTarget(null)
                 }
             },
             onConfirm = { viewportSizePx, transform ->
@@ -526,7 +591,7 @@ fun ImagePickerCoordinator(
                         ).onSuccess { jpegBytes ->
                             val targetKey = cropTarget.targetKey
                             clearCropSession()
-                            activeTarget = null
+                            setActiveTarget(null)
                             onImageCropped(targetKey, jpegBytes)
                         }.onFailure {
                             isCompressing = false

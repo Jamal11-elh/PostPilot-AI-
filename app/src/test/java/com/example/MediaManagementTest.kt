@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -9,22 +10,31 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import androidx.compose.ui.test.onNodeWithText
+import com.example.core.data.MediaStorageError
+import com.example.core.data.MediaStorageException
 import com.example.core.data.MediaStorageRepository
 import com.example.core.data.UploadedImage
+import com.example.core.data.classifyMediaStorageError
 import com.example.core.localization.AppLocale
 import com.example.core.localization.LocalAppStrings
 import com.example.core.localization.LocalProfileStrings
 import com.example.core.localization.englishProfileStrings
 import com.example.core.localization.englishStrings
+import com.example.core.localization.profileStringsFor
 import com.example.core.media.CropTransform
 import com.example.core.media.ImageCropMath
 import com.example.core.media.ImageValidationError
 import com.example.core.model.BrandProfile
 import com.example.core.model.UserAccount
+import com.example.core.preferences.AuthSessionPreferences
 import com.example.core.preferences.ProfileAvatarStore
+import com.example.ui.components.BrandLogoImage
 import com.example.ui.components.ConfirmRemoveImageDialog
 import com.example.ui.components.ImageCropAndPreviewDialog
 import com.example.ui.components.ImageCropShape
+import com.example.ui.components.UserAvatar
+import com.example.ui.profile.DeleteAccountDialog
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.PostPilotTheme
 import kotlinx.coroutines.flow.first
@@ -395,5 +405,119 @@ class MediaManagementTest {
         composeTestRule.onNodeWithTag("confirm_remove_image_button").assertIsDisplayed().performClick()
         assertTrue(confirmed)
         assertFalse(dismissed)
+    }
+
+    @Test
+    fun classifyMediaStorageError_mapsPermissionBucketQuotaAndNetworkErrors() {
+        assertEquals(
+            MediaStorageError.PERMISSION_DENIED,
+            classifyMediaStorageError(SecurityException("denied"))
+        )
+        assertEquals(
+            MediaStorageError.BUCKET_NOT_CONFIGURED,
+            classifyMediaStorageError(
+                MediaStorageException(MediaStorageError.BUCKET_NOT_CONFIGURED, "no bucket")
+            )
+        )
+        assertEquals(
+            MediaStorageError.QUOTA_EXCEEDED,
+            classifyMediaStorageError(
+                RuntimeException("wrapped", MediaStorageException(MediaStorageError.QUOTA_EXCEEDED, "full"))
+            )
+        )
+        assertEquals(
+            MediaStorageError.NETWORK,
+            classifyMediaStorageError(IOException("offline"))
+        )
+        assertEquals(
+            MediaStorageError.UNKNOWN,
+            classifyMediaStorageError(IllegalStateException("mystery"))
+        )
+    }
+
+    @Test
+    fun profileStrings_provideAllStorageErrorMessagesAcrossAllLocales() {
+        AppLocale.entries.forEach { locale ->
+            val ps = profileStringsFor(locale)
+            assertTrue("errUploadPermissionDenied blank for $locale", ps.errUploadPermissionDenied.isNotBlank())
+            assertTrue("errUploadBucketNotConfigured blank for $locale", ps.errUploadBucketNotConfigured.isNotBlank())
+            assertTrue("errUploadQuotaExceeded blank for $locale", ps.errUploadQuotaExceeded.isNotBlank())
+            assertTrue("errPickerLostState blank for $locale", ps.errPickerLostState.isNotBlank())
+        }
+    }
+
+    @Test
+    fun authSessionPreferences_persistsAndClearsRememberedAvatarMetadata() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = AuthSessionPreferences(context)
+        prefs.setRememberEmail(true)
+        prefs.recordSignIn(
+            email = "jamal@example.com",
+            displayName = "Jamal",
+            uid = "uid_jamal",
+            avatarUrl = "https://firebasestorage.googleapis.com/v0/b/test/o/avatar.jpg"
+        )
+        val afterSignIn = prefs.stateFlow.first()
+        assertEquals("uid_jamal", afterSignIn.lastUid)
+        assertEquals("https://firebasestorage.googleapis.com/v0/b/test/o/avatar.jpg", afterSignIn.lastAvatarUrl)
+
+        // Updating to non-HTTPS or null clears stored URL cleanly
+        prefs.updateAvatarUrl(null)
+        assertNull(prefs.stateFlow.first().lastAvatarUrl)
+
+        // Updating to valid HTTPS URL persists
+        prefs.updateAvatarUrl("https://lh3.googleusercontent.com/photo.jpg")
+        assertEquals("https://lh3.googleusercontent.com/photo.jpg", prefs.stateFlow.first().lastAvatarUrl)
+
+        // Forgetting remembered account clears all avatar metadata
+        prefs.forgetRememberedAccount()
+        val afterForget = prefs.stateFlow.first()
+        assertNull(afterForget.lastUid)
+        assertNull(afterForget.lastAvatarUrl)
+        assertNull(afterForget.lastEmail)
+    }
+
+    @Test
+    fun userAvatarAndBrandLogo_showFallbackInitialsWhenNoImagePresent() {
+        composeTestRule.setContent {
+            PostPilotTheme(locale = AppLocale.EN, themeMode = AppThemeMode.DARK) {
+                Row {
+                    UserAvatar(
+                        displayName = "Jamal",
+                        avatarFilePath = null,
+                        avatarUrl = null
+                    )
+                    BrandLogoImage(
+                        brandName = "Brand Studio",
+                        logoFilePath = null,
+                        logoUrl = null
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("J").assertIsDisplayed()
+        composeTestRule.onNodeWithText("B").assertIsDisplayed()
+    }
+
+    @Test
+    fun deleteAccountDialog_rendersEmailAndAvatarSummary() {
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalAppStrings provides englishStrings,
+                LocalProfileStrings provides englishProfileStrings
+            ) {
+                PostPilotTheme(locale = AppLocale.EN, themeMode = AppThemeMode.DARK) {
+                    DeleteAccountDialog(
+                        email = "jamal@example.com",
+                        displayName = "Jamal",
+                        isDeleting = false,
+                        onConfirmDelete = {},
+                        onDismiss = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("jamal@example.com").assertIsDisplayed()
+        composeTestRule.onNodeWithText("J").assertIsDisplayed()
     }
 }

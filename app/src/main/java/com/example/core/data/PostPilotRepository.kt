@@ -121,7 +121,8 @@ class PostPilotRepository(
     suspend fun ensureUserAccountInitialized(
         displayName: String,
         email: String?,
-        defaultLocale: String
+        defaultLocale: String,
+        photoUrl: String? = null
     ): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Unauthenticated"))
@@ -131,10 +132,13 @@ class PostPilotRepository(
             val snapshot = docRef.get().await()
             if (!snapshot.exists()) {
                 val safeName = displayName.trim().ifEmpty { "Creator" }.take(120)
+                val safePhotoUrl = photoUrl?.trim()
+                    ?.takeIf { it.startsWith("https://") && it.length <= 1000 }
                 val payload = mapOf(
                     "userId" to uid,
                     "displayName" to safeName,
                     "email" to email?.trim()?.takeIf { it.isNotEmpty() }?.take(200),
+                    "avatarUrl" to safePhotoUrl,
                     "preferredLocale" to normalizeLocale(defaultLocale),
                     "onboardingCompleted" to false,
                     "createdAt" to FieldValue.serverTimestamp(),

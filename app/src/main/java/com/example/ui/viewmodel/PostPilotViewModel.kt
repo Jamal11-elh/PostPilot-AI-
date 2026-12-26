@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.billing.BillingProvider
 import com.example.core.billing.DevPreviewBillingProvider
+import com.example.core.data.MediaStorageError
 import com.example.core.data.MediaStorageRepository
 import com.example.core.data.PostPilotRepository
+import com.example.core.data.classifyMediaStorageError
 import com.example.core.localization.AppLocale
 import com.example.core.localization.AppStrings
 import com.example.core.localization.ProfileStrings
@@ -50,7 +52,8 @@ class PostPilotViewModel(
     initialStrings: AppStrings = englishStrings,
     private val mediaStorageRepository: MediaStorageRepository? = null,
     private val localImageCache: LocalImageCache? = null,
-    initialProfileStrings: ProfileStrings = englishProfileStrings
+    initialProfileStrings: ProfileStrings = englishProfileStrings,
+    private val initialPhotoUrl: String? = null
 ) : ViewModel() {
 
     private var strings: AppStrings = initialStrings
@@ -162,7 +165,8 @@ class PostPilotViewModel(
             repository.ensureUserAccountInitialized(
                 displayName = displayName,
                 email = email,
-                defaultLocale = initialLocale.code
+                defaultLocale = initialLocale.code,
+                photoUrl = initialPhotoUrl
             ).onFailure { error ->
                 _initError.value = error.localizedMessage ?: strings.errInitAccount
             }
@@ -215,8 +219,7 @@ class PostPilotViewModel(
                 _avatarUploadState.value = ImageUploadState.Uploading(progress)
             }
             val uploaded = uploadResult.getOrElse { error ->
-                val message = error.localizedMessage?.takeIf { it.isNotBlank() }
-                    ?: profileStrings.errUploadNetwork
+                val message = resolveMediaErrorMessage(error, profileStrings.photoSaveFailedMessage)
                 _avatarUploadState.value = ImageUploadState.Error(message)
                 _actionMessage.value = message
                 return@launch
@@ -230,22 +233,23 @@ class PostPilotViewModel(
                 _actionMessage.value = profileStrings.photoUpdatedMessage
                 onSuccess()
             }.onFailure { error ->
-                val message = error.localizedMessage?.takeIf { it.isNotBlank() }
-                    ?: profileStrings.photoSaveFailedMessage
+                val message = resolveMediaErrorMessage(error, profileStrings.photoSaveFailedMessage)
                 _avatarUploadState.value = ImageUploadState.Error(message)
                 _actionMessage.value = message
             }
         }
     }
 
-    fun removeUserAvatar(onSuccess: () -> Unit = {}) {
+    fun removeUserAvatar(
+        hasStorageObject: Boolean = true,
+        onSuccess: () -> Unit = {}
+    ) {
         val storageRepo = mediaStorageRepository
         viewModelScope.launch {
             _avatarUploadState.value = ImageUploadState.Uploading(0.4f)
-            if (storageRepo != null) {
+            if (storageRepo != null && hasStorageObject) {
                 storageRepo.deleteUserAvatar(uid).onFailure { error ->
-                    val message = error.localizedMessage?.takeIf { it.isNotBlank() }
-                        ?: profileStrings.errUploadNetwork
+                    val message = resolveMediaErrorMessage(error, profileStrings.photoSaveFailedMessage)
                     _avatarUploadState.value = ImageUploadState.Error(message)
                     _actionMessage.value = message
                     return@launch
@@ -259,8 +263,7 @@ class PostPilotViewModel(
                     onSuccess()
                 }
                 .onFailure { error ->
-                    val message = error.localizedMessage?.takeIf { it.isNotBlank() }
-                        ?: profileStrings.photoSaveFailedMessage
+                    val message = resolveMediaErrorMessage(error, profileStrings.photoSaveFailedMessage)
                     _avatarUploadState.value = ImageUploadState.Error(message)
                     _actionMessage.value = message
                 }
@@ -285,8 +288,7 @@ class PostPilotViewModel(
                 setBrandUploadState(brandId, ImageUploadState.Uploading(progress))
             }
             val uploaded = uploadResult.getOrElse { error ->
-                val message = error.localizedMessage?.takeIf { it.isNotBlank() }
-                    ?: profileStrings.errUploadNetwork
+                val message = resolveMediaErrorMessage(error, profileStrings.brandLogoUploadFailedMessage)
                 setBrandUploadState(brandId, ImageUploadState.Error(message))
                 _actionMessage.value = message
                 return@launch
@@ -301,22 +303,24 @@ class PostPilotViewModel(
                 _actionMessage.value = profileStrings.brandLogoUpdatedMessage
                 onSuccess()
             }.onFailure { error ->
-                val message = error.localizedMessage?.takeIf { it.isNotBlank() }
-                    ?: profileStrings.brandLogoUploadFailedMessage
+                val message = resolveMediaErrorMessage(error, profileStrings.brandLogoUploadFailedMessage)
                 setBrandUploadState(brandId, ImageUploadState.Error(message))
                 _actionMessage.value = message
             }
         }
     }
 
-    fun removeBrandLogo(brandId: String, onSuccess: () -> Unit = {}) {
+    fun removeBrandLogo(
+        brandId: String,
+        hasStorageObject: Boolean = true,
+        onSuccess: () -> Unit = {}
+    ) {
         val storageRepo = mediaStorageRepository
         viewModelScope.launch {
             setBrandUploadState(brandId, ImageUploadState.Uploading(0.4f))
-            if (storageRepo != null) {
+            if (storageRepo != null && hasStorageObject) {
                 storageRepo.deleteBrandLogo(uid, brandId).onFailure { error ->
-                    val message = error.localizedMessage?.takeIf { it.isNotBlank() }
-                        ?: profileStrings.errUploadNetwork
+                    val message = resolveMediaErrorMessage(error, profileStrings.brandLogoUploadFailedMessage)
                     setBrandUploadState(brandId, ImageUploadState.Error(message))
                     _actionMessage.value = message
                     return@launch
@@ -330,11 +334,27 @@ class PostPilotViewModel(
                     onSuccess()
                 }
                 .onFailure { error ->
-                    val message = error.localizedMessage?.takeIf { it.isNotBlank() }
-                        ?: profileStrings.brandLogoUploadFailedMessage
+                    val message = resolveMediaErrorMessage(error, profileStrings.brandLogoUploadFailedMessage)
                     setBrandUploadState(brandId, ImageUploadState.Error(message))
                     _actionMessage.value = message
                 }
+        }
+    }
+
+    private fun resolveMediaErrorMessage(error: Throwable, fallback: String): String {
+        val firestoreCode = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()?.code
+        if (firestoreCode == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+            return profileStrings.errUploadPermissionDenied
+        }
+        return when (classifyMediaStorageError(error)) {
+            MediaStorageError.PERMISSION_DENIED -> profileStrings.errUploadPermissionDenied
+            MediaStorageError.BUCKET_NOT_CONFIGURED -> profileStrings.errUploadBucketNotConfigured
+            MediaStorageError.QUOTA_EXCEEDED -> profileStrings.errUploadQuotaExceeded
+            MediaStorageError.NETWORK -> profileStrings.errUploadNetwork
+            MediaStorageError.OBJECT_NOT_FOUND -> fallback
+            MediaStorageError.UNKNOWN -> error.localizedMessage?.takeIf { it.isNotBlank() } ?: fallback
         }
     }
 

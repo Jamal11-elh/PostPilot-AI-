@@ -82,7 +82,11 @@ data class ProfileStrings(
     val errImageTooLarge: String,
     val errImageUnreadable: String,
     val errCameraUnavailable: String,
-    val errUploadNetwork: String
+    val errUploadNetwork: String,
+    val errUploadPermissionDenied: String,
+    val errUploadBucketNotConfigured: String,
+    val errUploadQuotaExceeded: String,
+    val errPickerLostState: String
 )
 
 val LocalProfileStrings = staticCompositionLocalOf { englishProfileStrings }
@@ -167,7 +171,11 @@ val englishProfileStrings = ProfileStrings(
     errImageTooLarge = "Image is too large. Please pick a file under 15 MB.",
     errImageUnreadable = "Could not read the selected image. Try another file.",
     errCameraUnavailable = "No camera app is available on this device.",
-    errUploadNetwork = "Upload failed. Check your connection and try again."
+    errUploadNetwork = "Upload failed. Check your connection and try again.",
+    errUploadPermissionDenied = "Upload blocked by storage permissions. Check that Firebase Storage rules are deployed and you are signed in.",
+    errUploadBucketNotConfigured = "Firebase Storage is not enabled for this project yet. Enable Storage in the Firebase Console and deploy storage.rules.",
+    errUploadQuotaExceeded = "Storage quota exceeded. Please try again later.",
+    errPickerLostState = "Image selection was interrupted. Please choose the image again."
 )
 
 val frenchProfileStrings = ProfileStrings(
@@ -243,7 +251,11 @@ val frenchProfileStrings = ProfileStrings(
     errImageTooLarge = "Image trop volumineuse. Choisissez un fichier de moins de 15 Mo.",
     errImageUnreadable = "Impossible de lire cette image. Essayez un autre fichier.",
     errCameraUnavailable = "Aucune application appareil photo disponible.",
-    errUploadNetwork = "Échec de l'envoi. Vérifiez votre connexion et réessayez."
+    errUploadNetwork = "Échec de l'envoi. Vérifiez votre connexion et réessayez.",
+    errUploadPermissionDenied = "Envoi refusé par les règles de stockage. Vérifiez que les règles Firebase Storage sont déployées.",
+    errUploadBucketNotConfigured = "Firebase Storage n'est pas encore activé pour ce projet. Activez Storage dans la console Firebase.",
+    errUploadQuotaExceeded = "Quota de stockage atteint. Veuillez réessayer plus tard.",
+    errPickerLostState = "La sélection d'image a été interrompue. Veuillez réessayer."
 )
 
 val spanishProfileStrings = ProfileStrings(
@@ -319,7 +331,11 @@ val spanishProfileStrings = ProfileStrings(
     errImageTooLarge = "La imagen es demasiado grande. Elige un archivo menor de 15 MB.",
     errImageUnreadable = "No se pudo leer la imagen seleccionada. Prueba otro archivo.",
     errCameraUnavailable = "No hay ninguna aplicación de cámara disponible.",
-    errUploadNetwork = "Error al subir. Comprueba tu conexión e inténtalo de nuevo."
+    errUploadNetwork = "Error al subir. Comprueba tu conexión e inténtalo de nuevo.",
+    errUploadPermissionDenied = "Subida bloqueada por permisos de almacenamiento. Verifica que las reglas de Firebase Storage estén desplegadas.",
+    errUploadBucketNotConfigured = "Firebase Storage aún no está habilitado para este proyecto. Activa Storage en la consola de Firebase.",
+    errUploadQuotaExceeded = "Se alcanzó el límite de almacenamiento. Inténtalo más tarde.",
+    errPickerLostState = "La selección de imagen se interrumpió. Elige la imagen de nuevo."
 )
 
 val arabicProfileStrings = ProfileStrings(
@@ -395,5 +411,9 @@ val arabicProfileStrings = ProfileStrings(
     errImageTooLarge = "حجم الصورة كبير جداً. اختر ملفاً أصغر من 15 ميجابايت.",
     errImageUnreadable = "تعذرت قراءة الصورة المحددة. جرّب ملفاً آخر.",
     errCameraUnavailable = "لا يتوفر تطبيق كاميرا على هذا الجهاز.",
-    errUploadNetwork = "فشل الرفع. تحقق من اتصالك وحاول مرة أخرى."
+    errUploadNetwork = "فشل الرفع. تحقق من اتصالك وحاول مرة أخرى.",
+    errUploadPermissionDenied = "تم رفض الرفع بسبب صلاحيات التخزين. تأكد من نشر قواعد Firebase Storage وتسجيل الدخول.",
+    errUploadBucketNotConfigured = "خدمة Firebase Storage غير مفعّلة لهذا المشروع بعد. فعّل التخزين في وحدة تحكم Firebase.",
+    errUploadQuotaExceeded = "تم تجاوز مساحة التخزين المتاحة. حاول مرة أخرى لاحقاً.",
+    errPickerLostState = "تمت مقاطعة اختيار الصورة. يرجى اختيار الصورة مرة أخرى."
 )

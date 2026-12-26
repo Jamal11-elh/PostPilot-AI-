@@ -554,8 +554,7 @@ fun LanguageSwitcherRow(
 }
 
 /**
- * Dual-theme geometric folded paper-plane brand mark:
- * cyan-to-teal outline on Midnight Navy in Dark mode, deep cyan-to-teal outline on white in Light mode.
+ * Official PostPilot AI glowing cyan paper-plane brand mark.
  */
 @Composable
 fun BrandMarkIcon(
@@ -564,27 +563,20 @@ fun BrandMarkIcon(
 ) {
     val colors = PostPilotTheme.colors
     val shape = RoundedCornerShape(size * 0.26f)
-    val bgColor = if (colors.isDark) colors.surface else colors.surface
-    val borderColor = colors.border
-    val drawableRes = if (colors.isDark) {
-        R.drawable.ic_postpilot_plane_dark
-    } else {
-        R.drawable.ic_postpilot_plane_light
-    }
+    val borderColor = colors.secondary.copy(alpha = if (colors.isDark) 0.35f else 0.25f)
 
     Box(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .background(bgColor)
             .border(1.dp, borderColor, shape),
         contentAlignment = Alignment.Center
     ) {
         Image(
-            painter = painterResource(id = drawableRes),
+            painter = painterResource(id = R.drawable.ic_postpilot_logo_new),
             contentDescription = "PostPilot AI logo",
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.size(size * 0.88f)
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
         )
     }
 }
@@ -921,17 +913,36 @@ fun UserAvatar(
                     model = request,
                     contentDescription = contentDescription ?: displayName,
                     contentScale = ContentScale.Crop,
+                    onError = { state ->
+                        android.util.Log.w(
+                            "PostPilotImage",
+                            "Failed to load local avatar ($avatarFilePath): ${state.result.throwable.message}"
+                        )
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             } else if (hasRemoteUrl) {
+                val cacheKey = if (avatarVersion > 0L) {
+                    "avatar_url_${avatarUrl}_$avatarVersion"
+                } else {
+                    "avatar_url_$avatarUrl"
+                }
                 val request = ImageRequest.Builder(context)
                     .data(avatarUrl)
+                    .memoryCacheKey(cacheKey)
+                    .diskCacheKey(cacheKey)
                     .crossfade(true)
                     .build()
                 AsyncImage(
                     model = request,
                     contentDescription = contentDescription ?: displayName,
                     contentScale = ContentScale.Crop,
+                    onError = { state ->
+                        android.util.Log.w(
+                            "PostPilotImage",
+                            "Failed to load remote avatar ($avatarUrl): ${state.result.throwable.message}"
+                        )
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }

@@ -73,8 +73,10 @@ import com.example.core.model.ContentStatus
 import com.example.core.model.GeneratedContentRecord
 import com.example.core.model.SocialPlatform
 import com.example.core.model.UiState
+import com.example.core.preferences.LocalAvatarState
 import com.example.ui.calendar.CalendarDraftDialog
 import com.example.ui.components.AmbientAuroraBackground
+import com.example.ui.components.BrandLogoImage
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.IconSquircle
@@ -107,6 +109,7 @@ fun ContentLibraryScreen(
     onScheduleCampaign: (CampaignRecord, String, (Int) -> Unit) -> Unit,
     onOpenCreate: () -> Unit,
     onShowMessage: (String) -> Unit,
+    brandLogoLocalCache: Map<String, LocalAvatarState> = emptyMap(),
     modifier: Modifier = Modifier
 ) {
     val s = LocalStudioStrings.current
@@ -264,9 +267,12 @@ fun ContentLibraryScreen(
                                 onClick = { brandIdFilter = null }
                             )
                             brands.forEach { brand ->
+                                val cachedLogo = brandLogoLocalCache[brand.id]
                                 FilterPill(
                                     label = brand.businessName,
                                     selected = brandIdFilter == brand.id,
+                                    leadingBrand = brand,
+                                    leadingBrandLogo = cachedLogo,
                                     onClick = { brandIdFilter = brand.id }
                                 )
                             }
@@ -333,9 +339,11 @@ fun ContentLibraryScreen(
                                     )
                                 } else {
                                     filteredPosts.forEach { post ->
+                                        val postBrand = post.brandId?.let { brandMap[it] }
                                         LibraryPostCard(
                                             post = post,
-                                            brandName = post.brandId?.let { brandMap[it]?.businessName },
+                                            brand = postBrand,
+                                            brandLogo = postBrand?.id?.let { brandLogoLocalCache[it] },
                                             onCopy = {
                                                 val text = ContentLibraryHelper.formatPostExport(post)
                                                 clipboard.setText(AnnotatedString(text))
@@ -368,9 +376,11 @@ fun ContentLibraryScreen(
                                     )
                                 } else {
                                     filteredCampaigns.forEach { campaign ->
+                                        val campaignBrand = campaign.brandId?.let { brandMap[it] }
                                         LibraryCampaignCard(
                                             campaign = campaign,
-                                            brandName = campaign.brandId?.let { brandMap[it]?.businessName },
+                                            brand = campaignBrand,
+                                            brandLogo = campaignBrand?.id?.let { brandLogoLocalCache[it] },
                                             onCopy = {
                                                 val text = ContentLibraryHelper.formatCampaignExport(campaign)
                                                 clipboard.setText(AnnotatedString(text))
@@ -493,6 +503,8 @@ fun ContentLibraryScreen(
 private fun FilterPill(
     label: String,
     selected: Boolean,
+    leadingBrand: BrandProfile? = null,
+    leadingBrandLogo: LocalAvatarState? = null,
     onClick: () -> Unit
 ) {
     val colors = PostPilotTheme.colors
@@ -505,20 +517,43 @@ private fun FilterPill(
             .clip(RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) colors.primary else colors.textSecondary,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-        )
+        Row(
+            modifier = Modifier.padding(
+                start = if (leadingBrand != null) 6.dp else 12.dp,
+                end = 12.dp,
+                top = 5.dp,
+                bottom = 5.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (leadingBrand != null) {
+                BrandLogoImage(
+                    brandName = leadingBrand.businessName,
+                    logoFilePath = leadingBrandLogo?.filePath,
+                    logoVersion = leadingBrandLogo?.version ?: 0L,
+                    logoUrl = leadingBrand.logoUrl,
+                    size = 20.dp,
+                    cornerRadius = 6.dp,
+                    contentDescription = leadingBrand.businessName
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (selected) colors.primary else colors.textSecondary,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1
+            )
+        }
     }
 }
 
 @Composable
 private fun LibraryPostCard(
     post: GeneratedContentRecord,
-    brandName: String?,
+    brand: BrandProfile?,
+    brandLogo: LocalAvatarState?,
     onCopy: () -> Unit,
     onShare: () -> Unit,
     onSchedule: () -> Unit,
@@ -562,14 +597,28 @@ private fun LibraryPostCard(
                         contentColor = statusFg
                     )
                 }
-                if (!brandName.isNullOrBlank()) {
-                    Text(
-                        text = brandName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (brand != null && brand.businessName.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        BrandLogoImage(
+                            brandName = brand.businessName,
+                            logoFilePath = brandLogo?.filePath,
+                            logoVersion = brandLogo?.version ?: 0L,
+                            logoUrl = brand.logoUrl,
+                            size = 20.dp,
+                            cornerRadius = 6.dp,
+                            contentDescription = brand.businessName
+                        )
+                        Text(
+                            text = brand.businessName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
             Text(
@@ -655,7 +704,8 @@ private fun LibraryPostCard(
 @Composable
 private fun LibraryCampaignCard(
     campaign: CampaignRecord,
-    brandName: String?,
+    brand: BrandProfile?,
+    brandLogo: LocalAvatarState?,
     onCopy: () -> Unit,
     onShare: () -> Unit,
     onSchedule: () -> Unit,
@@ -681,12 +731,24 @@ private fun LibraryCampaignCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    IconSquircle(
-                        icon = Icons.Rounded.RocketLaunch,
-                        tint = colors.primary,
-                        containerColor = colors.primarySoft,
-                        size = 36.dp
-                    )
+                    if (brand != null) {
+                        BrandLogoImage(
+                            brandName = brand.businessName,
+                            logoFilePath = brandLogo?.filePath,
+                            logoVersion = brandLogo?.version ?: 0L,
+                            logoUrl = brand.logoUrl,
+                            size = 36.dp,
+                            cornerRadius = 10.dp,
+                            contentDescription = brand.businessName
+                        )
+                    } else {
+                        IconSquircle(
+                            icon = Icons.Rounded.RocketLaunch,
+                            tint = colors.primary,
+                            containerColor = colors.primarySoft,
+                            size = 36.dp
+                        )
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = campaign.name.ifBlank { s.campaignPlanFallback },
@@ -696,6 +758,7 @@ private fun LibraryCampaignCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        val brandName = brand?.businessName
                         Text(
                             text = String.format(s.campaignPlanBadgeFmt, campaign.durationDays) +
                                 if (!brandName.isNullOrBlank()) " · $brandName" else "",

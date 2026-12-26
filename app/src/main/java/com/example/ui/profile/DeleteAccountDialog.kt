@@ -37,6 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.localization.LocalAppStrings
 import com.example.core.localization.LocalProfileStrings
+import com.example.core.preferences.LocalAvatarState
+import com.example.ui.components.UserAvatar
 import com.example.ui.theme.PostPilotTheme
 
 @Composable
@@ -44,6 +46,9 @@ fun DeleteAccountDialog(
     email: String?,
     isDeleting: Boolean,
     errorMessage: String? = null,
+    displayName: String = "",
+    avatarState: LocalAvatarState = LocalAvatarState(),
+    avatarUrl: String? = null,
     onConfirmDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -84,12 +89,25 @@ fun DeleteAccountDialog(
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = email,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.textPrimary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            UserAvatar(
+                                displayName = displayName.ifBlank { email },
+                                avatarFilePath = avatarState.filePath,
+                                avatarVersion = avatarState.version,
+                                avatarUrl = avatarUrl,
+                                size = 32.dp,
+                                contentDescription = profileStrings.avatarContentDescription
+                            )
+                            Text(
+                                text = email,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.textPrimary
+                            )
+                        }
                     }
                 }
                 Surface(

@@ -130,7 +130,12 @@ private fun PostPilotRootApp() {
     LaunchedEffect(currentUser?.uid, authState.rememberEmail) {
         val user = currentUser
         if (user != null) {
-            authPrefs.recordSignIn(user.email, user.displayName)
+            authPrefs.recordSignIn(
+                email = user.email,
+                displayName = user.displayName,
+                uid = user.uid,
+                avatarUrl = user.photoUrl?.toString()
+            )
         }
     }
 
@@ -181,6 +186,13 @@ private fun PostPilotRootApp() {
             if (!checkedAutoSignIn) {
                 FullScreenLoader(message = appStrings.loading)
             } else if (currentUser == null) {
+                val rememberedAvatarStore = remember(context) { ProfileAvatarStore(context.applicationContext) }
+                val rememberedUid = authState.lastUid
+                val rememberedLocalAvatar by remember(rememberedUid) {
+                    if (rememberedUid != null) rememberedAvatarStore.observeAvatar(rememberedUid)
+                    else kotlinx.coroutines.flow.flowOf(LocalAvatarState())
+                }.collectAsStateWithLifecycle(initialValue = LocalAvatarState())
+
                 AuthScreen(
                     selectedLocale = persistedLocale,
                     onSelectLocale = onSelectLocale,
@@ -189,13 +201,21 @@ private fun PostPilotRootApp() {
                         currentUser = signedInUser
                         if (signedInUser != null) {
                             scope.launch {
-                                authPrefs.recordSignIn(signedInUser.email, signedInUser.displayName)
+                                authPrefs.recordSignIn(
+                                    email = signedInUser.email,
+                                    displayName = signedInUser.displayName,
+                                    uid = signedInUser.uid,
+                                    avatarUrl = signedInUser.photoUrl?.toString()
+                                )
                             }
                         }
                     },
                     credentialManager = credentialManager,
                     rememberedEmail = authState.lastEmail,
                     rememberedDisplayName = authState.lastDisplayName,
+                    rememberedAvatarFilePath = rememberedLocalAvatar.filePath,
+                    rememberedAvatarVersion = rememberedLocalAvatar.version,
+                    rememberedAvatarUrl = authState.lastAvatarUrl,
                     rememberEmailEnabled = authState.rememberEmail,
                     onToggleRememberEmail = { enabled ->
                         scope.launch {
@@ -219,6 +239,7 @@ private fun PostPilotRootApp() {
                         uid = user.uid,
                         displayName = user.displayName ?: user.email?.substringBefore("@") ?: "Creator",
                         email = user.email,
+                        initialPhotoUrl = user.photoUrl?.toString(),
                         selectedLocale = persistedLocale,
                         themeMode = themeMode,
                         credentialManager = credentialManager,
@@ -250,6 +271,7 @@ private fun AuthenticatedWorkspace(
     uid: String,
     displayName: String,
     email: String?,
+    initialPhotoUrl: String?,
     selectedLocale: AppLocale,
     themeMode: AppThemeMode,
     credentialManager: CredentialManager,
@@ -292,7 +314,8 @@ private fun AuthenticatedWorkspace(
                     initialStrings = strings,
                     mediaStorageRepository = storageRepo,
                     localImageCache = avatarStore,
-                    initialProfileStrings = profileStrings
+                    initialProfileStrings = profileStrings,
+                    initialPhotoUrl = initialPhotoUrl
                 )
             }
         }
@@ -364,6 +387,10 @@ private fun AuthenticatedWorkspace(
                 var currentDestination by remember { mutableStateOf(AppDestination.DASHBOARD) }
                 if (currentDestination != AppDestination.DASHBOARD) {
                     BackHandler { currentDestination = AppDestination.DASHBOARD }
+                }
+
+                LaunchedEffect(account.avatarUrl) {
+                    authPrefs.updateAvatarUrl(account.avatarUrl)
                 }
 
                 val brands: List<BrandProfile> = (brandsState as? UiState.Success)?.data ?: emptyList()
@@ -456,6 +483,7 @@ private fun AuthenticatedWorkspace(
                             onShowMessage = { message ->
                                 scope.launch { snackbarHostState.showSnackbar(message) }
                             },
+                            brandLogoLocalCache = brandLogoLocalCache,
                             modifier = contentModifier
                         )
                         AppDestination.BRANDS -> BrandProfilesScreen(
@@ -490,7 +518,10 @@ private fun AuthenticatedWorkspace(
                                 viewModel.uploadBrandLogo(brandId, jpegBytes)
                             },
                             onRemoveBrandLogo = { brandId ->
-                                viewModel.removeBrandLogo(brandId)
+                                val targetBrand = brands.firstOrNull { it.id == brandId }
+                                val hasStorageObject = !targetBrand?.logoStoragePath.isNullOrBlank() ||
+                                    targetBrand?.logoUrl.orEmpty().contains("firebasestorage")
+                                viewModel.removeBrandLogo(brandId, hasStorageObject = hasStorageObject)
                             },
                             onDismissBrandLogoError = { brandId ->
                                 viewModel.clearBrandLogoUploadState(brandId)
@@ -520,7 +551,9 @@ private fun AuthenticatedWorkspace(
                             viewModel.uploadUserAvatar(jpegBytes)
                         },
                         onRemovePhoto = {
-                            viewModel.removeUserAvatar()
+                            val hasStorageObject = !account.avatarStoragePath.isNullOrBlank() ||
+                                account.avatarUrl.orEmpty().contains("firebasestorage")
+                            viewModel.removeUserAvatar(hasStorageObject = hasStorageObject)
                         },
                         onDismissUploadError = {
                             viewModel.clearAvatarUploadState()
@@ -548,6 +581,9 @@ private fun AuthenticatedWorkspace(
                         email = accountEmail,
                         isDeleting = isDeletingAccount,
                         errorMessage = deleteAccountError,
+                        displayName = account.displayName.ifBlank { displayName },
+                        avatarState = avatarState,
+                        avatarUrl = account.avatarUrl,
                         onDismiss = {
                             if (!isDeletingAccount) {
                                 showDeleteAccountDialog = false

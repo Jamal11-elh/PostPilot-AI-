@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_postpilot_plane_dark"
+        android:drawable="@drawable/ic_postpilot_logo_new"
         android:gravity="center" />
 </layer-list>
