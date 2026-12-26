@@ -152,13 +152,13 @@ fun BrandLogoImage(
     val hasRemoteUrl = !logoUrl.isNullOrBlank()
 
     val outerModifier = modifier.let { base ->
+        val padded = if (showEditBadge) base.padding(end = 4.dp, bottom = 4.dp) else base
         if (onClick != null) {
-            base
+            padded
                 .minimumInteractiveComponentSize()
-                .clip(shape)
                 .clickable(onClick = onClick)
         } else {
-            base
+            padded
         }
     }
 
@@ -257,7 +257,6 @@ fun BrandLogoImage(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .size(badgeSize)
-                    .clip(CircleShape)
                     .background(colors.primary, CircleShape)
                     .border(2.dp, colors.surface, CircleShape),
                 contentAlignment = Alignment.Center
@@ -419,15 +418,13 @@ fun ImagePickerCoordinator(
 
     DisposableEffect(Unit) {
         onDispose {
-            // Only recycle the in-memory preview bitmap; do NOT delete tempCameraFilePath here
-            // because Activity recreation while returning from the system Camera needs the file.
-            cropBitmap?.takeIf { !it.isRecycled }?.recycle()
+            // Release reference cleanly so GC frees native pixel memory without racing Compose draw passes.
+            // Do NOT delete tempCameraFilePath here because Activity recreation from Camera needs it.
             cropBitmap = null
         }
     }
 
     fun clearCropSession() {
-        cropBitmap?.takeIf { !it.isRecycled }?.recycle()
         cropBitmap = null
         tempCameraFilePath?.let { path ->
             ImageProcessingHelper.cleanupTempCameraFile(File(path))
@@ -444,10 +441,14 @@ fun ImagePickerCoordinator(
             ImageProcessingHelper.loadOrientedPreviewBitmap(context, uri)
                 .onSuccess { loaded ->
                     isDecoding = false
-                    cropBitmap?.takeIf { !it.isRecycled }?.recycle()
                     cropBitmap = loaded.bitmap
                 }
                 .onFailure { throwable ->
+                    android.util.Log.e(
+                        "PostPilotImage",
+                        "loadSelectedUri failed for $uri: ${throwable.javaClass.simpleName}: ${throwable.message}",
+                        throwable
+                    )
                     clearCropSession()
                     val msg = when ((throwable as? ImageValidationException)?.error) {
                         ImageValidationError.UNSUPPORTED_FORMAT -> profileStrings.errUnsupportedImageFormat
@@ -593,9 +594,18 @@ fun ImagePickerCoordinator(
                             clearCropSession()
                             setActiveTarget(null)
                             onImageCropped(targetKey, jpegBytes)
-                        }.onFailure {
+                        }.onFailure { throwable ->
+                            android.util.Log.e(
+                                "PostPilotImage",
+                                "cropAndCompressToJpeg failed: ${throwable.javaClass.simpleName}: ${throwable.message}",
+                                throwable
+                            )
                             isCompressing = false
-                            onError(profileStrings.errImageUnreadable)
+                            val msg = when ((throwable as? ImageValidationException)?.error) {
+                                ImageValidationError.OUTPUT_TOO_LARGE -> profileStrings.errImageTooLarge
+                                else -> profileStrings.errImageUnreadable
+                            }
+                            onError(msg)
                         }
                     }
                 }

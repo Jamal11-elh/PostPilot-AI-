@@ -869,13 +869,13 @@ fun UserAvatar(
     val hasValidFile = !avatarFilePath.isNullOrBlank() && File(avatarFilePath).exists()
     val hasRemoteUrl = !avatarUrl.isNullOrBlank()
     val containerModifier = modifier.let { base ->
+        val padded = if (showEditBadge) base.padding(end = 4.dp, bottom = 4.dp) else base
         if (onClick != null) {
-            base
+            padded
                 .minimumInteractiveComponentSize()
-                .clip(CircleShape)
                 .clickable(onClick = onClick)
         } else {
-            base
+            padded
         }
     }
 
@@ -979,7 +979,6 @@ fun UserAvatar(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .size(badgeSize)
-                    .clip(CircleShape)
                     .background(colors.primary, CircleShape)
                     .border(2.dp, colors.surface, CircleShape),
                 contentAlignment = Alignment.Center

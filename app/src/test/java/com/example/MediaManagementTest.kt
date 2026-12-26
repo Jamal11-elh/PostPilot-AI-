@@ -22,8 +22,10 @@ import com.example.core.localization.LocalProfileStrings
 import com.example.core.localization.englishProfileStrings
 import com.example.core.localization.englishStrings
 import com.example.core.localization.profileStringsFor
+import android.net.Uri
 import com.example.core.media.CropTransform
 import com.example.core.media.ImageCropMath
+import com.example.core.media.ImageProcessingHelper
 import com.example.core.media.ImageValidationError
 import com.example.core.model.BrandProfile
 import com.example.core.model.UserAccount
@@ -154,6 +156,10 @@ class MediaManagementTest {
         assertNull(ImageCropMath.validateMimeType("image/jpeg"))
         assertNull(ImageCropMath.validateMimeType("image/png"))
         assertNull(ImageCropMath.validateMimeType("image/webp"))
+        assertNull(ImageCropMath.validateMimeType("image/heic"))
+        assertNull(ImageCropMath.validateMimeType("image/heif"))
+        assertNull(ImageCropMath.validateMimeType("image/avif"))
+        assertNull(ImageCropMath.validateMimeType("application/octet-stream"))
         assertEquals(ImageValidationError.UNSUPPORTED_FORMAT, ImageCropMath.validateMimeType("image/gif"))
         assertEquals(ImageValidationError.UNSUPPORTED_FORMAT, ImageCropMath.validateMimeType("image/svg+xml"))
         assertEquals(ImageValidationError.UNSUPPORTED_FORMAT, ImageCropMath.validateMimeType("application/pdf"))
@@ -519,5 +525,59 @@ class MediaManagementTest {
         }
         composeTestRule.onNodeWithText("jamal@example.com").assertIsDisplayed()
         composeTestRule.onNodeWithText("J").assertIsDisplayed()
+    }
+
+    @Test
+    fun cropAndCompressToJpeg_doesNotRecycleImmutableSquareSourceBitmap() = runBlocking {
+        val mutable = Bitmap.createBitmap(1024, 1024, Bitmap.Config.ARGB_8888)
+        val immutableSquare = mutable.copy(Bitmap.Config.ARGB_8888, false)
+        mutable.recycle()
+
+        val result = ImageProcessingHelper.cropAndCompressToJpeg(
+            source = immutableSquare,
+            viewportSizePx = 300f,
+            transform = CropTransform(scale = 1f, offsetX = 0f, offsetY = 0f)
+        )
+        assertTrue(result.isSuccess)
+        assertTrue(result.getOrThrow().isNotEmpty())
+        assertTrue(result.getOrThrow().size <= ImageCropMath.MAX_UPLOAD_BYTES)
+        assertFalse("Source bitmap must never be recycled by cropper", immutableSquare.isRecycled)
+
+        immutableSquare.recycle()
+    }
+
+    @Test
+    fun cropAndCompressToJpeg_cropsLandscapeAndPreservesSourceBitmap() = runBlocking {
+        val landscape = Bitmap.createBitmap(800, 400, Bitmap.Config.ARGB_8888)
+        val result = ImageProcessingHelper.cropAndCompressToJpeg(
+            source = landscape,
+            viewportSizePx = 400f,
+            transform = CropTransform(scale = 1.5f, offsetX = 20f, offsetY = -10f)
+        )
+        assertTrue(result.isSuccess)
+        assertTrue(result.getOrThrow().isNotEmpty())
+        assertFalse(landscape.isRecycled)
+        landscape.recycle()
+    }
+
+    @Test
+    fun loadOrientedPreviewBitmap_readsLocalJpegFile() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tempFile = File.createTempFile("postpilot_test_", ".jpg", context.cacheDir)
+        try {
+            val sample = Bitmap.createBitmap(240, 240, Bitmap.Config.ARGB_8888)
+            tempFile.outputStream().use { out ->
+                assertTrue(sample.compress(Bitmap.CompressFormat.JPEG, 90, out))
+            }
+            sample.recycle()
+
+            val loaded = ImageProcessingHelper.loadOrientedPreviewBitmap(context, Uri.fromFile(tempFile))
+            assertTrue("Expected local JPEG file to load cleanly: ${loaded.exceptionOrNull()}", loaded.isSuccess)
+            val bitmap = loaded.getOrThrow().bitmap
+            assertTrue(bitmap.width > 0 && bitmap.height > 0)
+            bitmap.recycle()
+        } finally {
+            tempFile.delete()
+        }
     }
 }

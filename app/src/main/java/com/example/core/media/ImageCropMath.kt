@@ -41,7 +41,10 @@ object ImageCropMath {
         "image/jpeg",
         "image/jpg",
         "image/png",
-        "image/webp"
+        "image/webp",
+        "image/heic",
+        "image/heif",
+        "image/avif"
     )
 
     private val VALID_ID_REGEX = Regex("^[a-zA-Z0-9_\\-]+$")
@@ -63,6 +66,7 @@ object ImageCropMath {
     fun validateMimeType(mimeType: String?): ImageValidationError? {
         if (mimeType.isNullOrBlank()) return null // Fallback to stream decode verification
         val normalized = mimeType.trim().lowercase(Locale.US)
+        if (normalized == "application/octet-stream") return null // Verify actual bytes via decoder
         return if (normalized in ALLOWED_MIME_TYPES) null else ImageValidationError.UNSUPPORTED_FORMAT
     }
 
