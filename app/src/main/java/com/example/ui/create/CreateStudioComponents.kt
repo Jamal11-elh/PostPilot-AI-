@@ -22,7 +22,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -387,3 +390,155 @@ fun StudioBulletOutputCard(
         }
     }
 }
+
+@Composable
+fun StudioMoreOptionsSection(
+    expanded: Boolean,
+    filledCount: Int,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String = "studio_more_options_toggle",
+    content: @Composable () -> Unit
+) {
+    val colors = PostPilotTheme.colors
+    val s = com.example.core.localization.LocalStudioStrings.current
+    val shape = RoundedCornerShape(12.dp)
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Surface(
+            shape = shape,
+            color = colors.elevatedSurface.copy(alpha = 0.7f),
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (expanded) colors.primary.copy(alpha = 0.5f) else colors.border
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .clip(shape)
+                .clickable(onClick = onToggle)
+                .testTag(testTag)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (expanded) s.fewerOptionsLabel else s.moreOptionsLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (expanded) colors.primary else colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (!expanded && filledCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = colors.primarySoft,
+                            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.4f))
+                        ) {
+                            Text(
+                                text = "$filledCount",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.primary,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+                Icon(
+                    imageVector = if (expanded) {
+                        androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp
+                    } else {
+                        androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown
+                    },
+                    contentDescription = if (expanded) s.collapseLabel else s.expandLabel,
+                    tint = if (expanded) colors.primary else colors.textSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        androidx.compose.animation.AnimatedVisibility(
+            visible = expanded,
+            enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+fun StudioAccuracyWarningBanner(
+    categories: List<com.example.core.ai.AccuracyWarningCategory>,
+    modifier: Modifier = Modifier
+) {
+    if (categories.isEmpty()) return
+    val colors = PostPilotTheme.colors
+    val s = com.example.core.localization.LocalStudioStrings.current
+    val labels = categories.distinct().map { cat ->
+        when (cat) {
+            com.example.core.ai.AccuracyWarningCategory.DISCOUNT -> s.accuracyCatDiscount
+            com.example.core.ai.AccuracyWarningCategory.PRICE -> s.accuracyCatPrice
+            com.example.core.ai.AccuracyWarningCategory.DEADLINE -> s.accuracyCatDeadline
+            com.example.core.ai.AccuracyWarningCategory.STOCK -> s.accuracyCatStock
+            com.example.core.ai.AccuracyWarningCategory.GUARANTEE -> s.accuracyCatGuarantee
+        }
+    }.joinToString(", ")
+
+    GlassCard(
+        highlighted = false,
+        cornerRadius = 16.dp,
+        contentPadding = PaddingValues(14.dp),
+        accentBorder = Brush.verticalGradient(
+            listOf(colors.warning.copy(alpha = 0.75f), colors.warning.copy(alpha = 0.3f))
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("studio_accuracy_warning_banner")
+    ) {
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            IconSquircle(
+                icon = androidx.compose.material.icons.Icons.Rounded.WarningAmber,
+                tint = colors.warning,
+                containerColor = colors.warningSoft,
+                size = 34.dp
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = s.accuracyWarningTitle,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.warning,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = s.accuracyWarningBodyFmt.format(labels),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary
+                )
+            }
+        }
+    }
+}
+

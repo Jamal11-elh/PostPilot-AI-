@@ -27,7 +27,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,11 +40,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.core.ai.AccuracyWarningCategory
 import com.example.core.localization.AppLocale
 import com.example.core.localization.LocalStudioStrings
 import com.example.core.model.BrandProfile
@@ -55,20 +62,26 @@ import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.IconSquircle
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.PostPilotTheme
+import kotlinx.coroutines.delay
 
 @Composable
 fun CampaignGeneratorSection(
     activeBrand: BrandProfile?,
     defaultLocale: AppLocale,
     campaignState: UiState<GeneratedCampaignResult?>,
+    accuracyWarnings: List<AccuracyWarningCategory> = emptyList(),
+    generationVersion: Int = 0,
     savedCampaignId: String?,
     isSaving: Boolean,
     lastRequest: CampaignRequest?,
     onGenerate: (CampaignRequest) -> Unit,
     onSave: (CampaignRequest, GeneratedCampaignResult) -> Unit,
-    onCopyToast: (String) -> Unit
+    onCopyToast: (String) -> Unit,
+    onScrollToResult: suspend (targetTopInRoot: Float) -> Unit = {}
 ) {
     val clipboard = LocalClipboardManager.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val s = LocalStudioStrings.current
     val colors = PostPilotTheme.colors
 
@@ -76,11 +89,28 @@ fun CampaignGeneratorSection(
     var productOrService by rememberSaveable { mutableStateOf("") }
     var audience by rememberSaveable(activeBrand?.id) { mutableStateOf(activeBrand?.audience.orEmpty()) }
     var tone by rememberSaveable(activeBrand?.id) { mutableStateOf(activeBrand?.toneOfVoice.orEmpty()) }
+    var showMoreOptions by rememberSaveable { mutableStateOf(false) }
+    var resultTopInRoot by remember { mutableFloatStateOf(0f) }
     var durationDays by rememberSaveable { mutableIntStateOf(7) }
     var selectedLanguage by rememberSaveable(activeBrand?.id) {
         mutableStateOf(AppLocale.fromCode(activeBrand?.preferredLanguage ?: defaultLocale.code))
     }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    val filledOptionalCount = remember(audience, tone) {
+        listOf(audience, tone).count { it.isNotBlank() }
+    }
+
+    LaunchedEffect(generationVersion) {
+        if (generationVersion > 0 && campaignState is UiState.Success && campaignState.data != null) {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+            delay(180L)
+            if (resultTopInRoot > 0f) {
+                onScrollToResult(resultTopInRoot)
+            }
+        }
+    }
 
     val buildRequest: () -> CampaignRequest = {
         CampaignRequest(
@@ -214,26 +244,33 @@ fun CampaignGeneratorSection(
                     testTag = "campaign_product_input"
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                StudioMoreOptionsSection(
+                    expanded = showMoreOptions,
+                    filledCount = filledOptionalCount,
+                    onToggle = { showMoreOptions = !showMoreOptions },
+                    testTag = "campaign_more_options_toggle"
                 ) {
-                    StudioTextField(
-                        value = audience,
-                        onValueChange = { audience = it },
-                        label = s.audienceLabel,
-                        placeholder = s.campaignAudiencePlaceholder,
-                        modifier = Modifier.weight(1f),
-                        testTag = "campaign_audience_input"
-                    )
-                    StudioTextField(
-                        value = tone,
-                        onValueChange = { tone = it },
-                        label = s.toneLabel,
-                        placeholder = s.campaignTonePlaceholder,
-                        modifier = Modifier.weight(1f),
-                        testTag = "campaign_tone_input"
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        StudioTextField(
+                            value = audience,
+                            onValueChange = { audience = it },
+                            label = s.audienceLabel,
+                            placeholder = s.campaignAudiencePlaceholder,
+                            modifier = Modifier.weight(1f),
+                            testTag = "campaign_audience_input"
+                        )
+                        StudioTextField(
+                            value = tone,
+                            onValueChange = { tone = it },
+                            label = s.toneLabel,
+                            placeholder = s.campaignTonePlaceholder,
+                            modifier = Modifier.weight(1f),
+                            testTag = "campaign_tone_input"
+                        )
+                    }
                 }
 
                 if (validationError != null) {
@@ -253,6 +290,8 @@ fun CampaignGeneratorSection(
                             validationError = s.campaignValidationError
                         } else {
                             validationError = null
+                            focusManager.clearFocus(force = true)
+                            keyboardController?.hide()
                             onGenerate(buildRequest())
                         }
                     },
@@ -284,13 +323,23 @@ fun CampaignGeneratorSection(
                 if (result != null) {
                     val activeReq = lastRequest ?: buildRequest()
 
-                    // Overview Banner + Save CTA
-                    GlassCard(
-                        highlighted = false,
-                        cornerRadius = 22.dp,
-                        contentPadding = PaddingValues(18.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned { coords ->
+                                resultTopInRoot = coords.positionInRoot().y
+                            },
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        StudioAccuracyWarningBanner(categories = accuracyWarnings)
+
+                        // Overview Banner + Save CTA
+                        GlassCard(
+                            highlighted = false,
+                            cornerRadius = 22.dp,
+                            contentPadding = PaddingValues(18.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -332,6 +381,7 @@ fun CampaignGeneratorSection(
                                     .testTag("save_campaign_button")
                             )
                         }
+                    }
                     }
 
                     // Daily Timeline Cards

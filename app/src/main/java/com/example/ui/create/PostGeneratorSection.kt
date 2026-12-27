@@ -34,7 +34,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,11 +45,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.core.ai.AccuracyWarningCategory
 import com.example.core.localization.AppLocale
 import com.example.core.localization.LocalStudioStrings
 import com.example.core.model.BrandProfile
@@ -61,6 +68,7 @@ import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.IconSquircle
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.PostPilotTheme
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -68,6 +76,7 @@ fun PostGeneratorSection(
     activeBrand: BrandProfile?,
     defaultLocale: AppLocale,
     postState: UiState<GeneratedPostResult?>,
+    accuracyWarnings: List<AccuracyWarningCategory> = emptyList(),
     generationVersion: Int,
     savedPostId: String?,
     isSaving: Boolean,
@@ -75,9 +84,12 @@ fun PostGeneratorSection(
     onGenerate: (ContentRequest) -> Unit,
     onUpdateDraft: (GeneratedPostResult) -> Unit,
     onSave: (ContentRequest, GeneratedPostResult) -> Unit,
-    onCopyToast: (String) -> Unit
+    onCopyToast: (String) -> Unit,
+    onScrollToResult: suspend (targetTopInRoot: Float) -> Unit = {}
 ) {
     val clipboard = LocalClipboardManager.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val s = LocalStudioStrings.current
     val colors = PostPilotTheme.colors
 
@@ -92,7 +104,24 @@ fun PostGeneratorSection(
     var tone by rememberSaveable(activeBrand?.id) { mutableStateOf(activeBrand?.toneOfVoice.orEmpty()) }
     var objective by rememberSaveable { mutableStateOf("") }
     var callToAction by rememberSaveable { mutableStateOf("") }
+    var showMoreOptions by rememberSaveable { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
+    var resultTopInRoot by remember { mutableFloatStateOf(0f) }
+
+    val filledOptionalCount = remember(audience, tone, objective, callToAction) {
+        listOf(audience, tone, objective, callToAction).count { it.isNotBlank() }
+    }
+
+    LaunchedEffect(generationVersion) {
+        if (generationVersion > 0 && postState is UiState.Success && postState.data != null) {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+            delay(180L)
+            if (resultTopInRoot > 0f) {
+                onScrollToResult(resultTopInRoot)
+            }
+        }
+    }
 
     val buildRequest: () -> ContentRequest = {
         ContentRequest(
@@ -187,48 +216,55 @@ fun PostGeneratorSection(
                     testTag = "post_product_input"
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                StudioMoreOptionsSection(
+                    expanded = showMoreOptions,
+                    filledCount = filledOptionalCount,
+                    onToggle = { showMoreOptions = !showMoreOptions },
+                    testTag = "post_more_options_toggle"
                 ) {
-                    StudioTextField(
-                        value = audience,
-                        onValueChange = { audience = it },
-                        label = s.audienceLabel,
-                        placeholder = s.audiencePlaceholder,
-                        modifier = Modifier.weight(1f),
-                        testTag = "post_audience_input"
-                    )
-                    StudioTextField(
-                        value = tone,
-                        onValueChange = { tone = it },
-                        label = s.toneLabel,
-                        placeholder = s.tonePlaceholder,
-                        modifier = Modifier.weight(1f),
-                        testTag = "post_tone_input"
-                    )
-                }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        StudioTextField(
+                            value = audience,
+                            onValueChange = { audience = it },
+                            label = s.audienceLabel,
+                            placeholder = s.audiencePlaceholder,
+                            modifier = Modifier.weight(1f),
+                            testTag = "post_audience_input"
+                        )
+                        StudioTextField(
+                            value = tone,
+                            onValueChange = { tone = it },
+                            label = s.toneLabel,
+                            placeholder = s.tonePlaceholder,
+                            modifier = Modifier.weight(1f),
+                            testTag = "post_tone_input"
+                        )
+                    }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    StudioTextField(
-                        value = objective,
-                        onValueChange = { objective = it },
-                        label = s.objectiveLabel,
-                        placeholder = s.objectivePlaceholder,
-                        modifier = Modifier.weight(1f),
-                        testTag = "post_objective_input"
-                    )
-                    StudioTextField(
-                        value = callToAction,
-                        onValueChange = { callToAction = it },
-                        label = s.ctaLabel,
-                        placeholder = s.ctaPlaceholder,
-                        modifier = Modifier.weight(1f),
-                        testTag = "post_cta_input"
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        StudioTextField(
+                            value = objective,
+                            onValueChange = { objective = it },
+                            label = s.objectiveLabel,
+                            placeholder = s.objectivePlaceholder,
+                            modifier = Modifier.weight(1f),
+                            testTag = "post_objective_input"
+                        )
+                        StudioTextField(
+                            value = callToAction,
+                            onValueChange = { callToAction = it },
+                            label = s.ctaLabel,
+                            placeholder = s.ctaPlaceholder,
+                            modifier = Modifier.weight(1f),
+                            testTag = "post_cta_input"
+                        )
+                    }
                 }
 
                 if (validationError != null) {
@@ -248,6 +284,8 @@ fun PostGeneratorSection(
                             validationError = s.postValidationError
                         } else {
                             validationError = null
+                            focusManager.clearFocus(force = true)
+                            keyboardController?.hide()
                             onGenerate(buildRequest())
                         }
                     },
@@ -284,13 +322,24 @@ fun PostGeneratorSection(
                         mutableStateOf(result.hashtags.joinToString(" "))
                     }
 
-                    // Header bar with status + Regenerate & Save
-                    GlassCard(
-                        highlighted = false,
-                        cornerRadius = 20.dp,
-                        contentPadding = PaddingValues(16.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    // Anchor used for smooth auto-scroll after generation
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned { coords ->
+                                resultTopInRoot = coords.positionInRoot().y
+                            },
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        StudioAccuracyWarningBanner(categories = accuracyWarnings)
+
+                        // Header bar with status + Regenerate & Save
+                        GlassCard(
+                            highlighted = false,
+                            cornerRadius = 20.dp,
+                            contentPadding = PaddingValues(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -382,6 +431,7 @@ fun PostGeneratorSection(
                                     .testTag("save_post_button")
                             )
                         }
+                    }
                     }
 
                     // Editable structured cards

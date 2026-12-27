@@ -330,6 +330,8 @@ class FirebasePostPilotAiService : PostPilotAiService {
             if (request.tone.isNotBlank()) appendLine("Desired Tone: ${request.tone}")
             if (request.objective.isNotBlank()) appendLine("Marketing Objective: ${request.objective}")
             if (request.callToAction.isNotBlank()) appendLine("Preferred Call to Action: ${request.callToAction}")
+            appendLine()
+            appendLine("Accuracy reminder: Only mention discounts, percentages, prices, deadlines, stock limits, guarantees, warranties, certifications, specs, or business claims if explicitly written above. If missing, write neutral promotional wording instead.")
         }
 
         val jsonString = streamWithFallback(primaryPostModel, fallbackPostModel) { model ->
@@ -360,6 +362,7 @@ class FirebasePostPilotAiService : PostPilotAiService {
                         appendLine("User context (verify visually, do not fabricate hidden specs): $contextNote")
                     }
                     appendLine("Analyze strictly what is visibly present in this photograph and produce grounded marketing assets.")
+                    appendLine("Accuracy reminder: Do NOT invent discounts, prices, promo deadlines, stock limits, guarantees, warranties, certifications, hidden dimensions, or unverified claims.")
                 }
             )
         }
@@ -389,6 +392,7 @@ class FirebasePostPilotAiService : PostPilotAiService {
             appendLine("Target Audience: ${request.audience}")
             appendLine("Tone: ${request.tone}")
             appendLine("Return exactly $safeDays sequential dailyPlan items covering varied social platforms.")
+            appendLine("Accuracy reminder: Do NOT invent discounts, percentages, prices, promo codes, deadlines, stock limits, guarantees, warranties, certifications, specs, or business claims not explicitly written above. Use neutral promotional wording whenever details are missing.")
         }
 
         val jsonString = streamWithFallback(primaryCampaignModel, fallbackCampaignModel) { model ->
@@ -424,19 +428,27 @@ class FirebasePostPilotAiService : PostPilotAiService {
     }
 
     companion object {
+        private const val ACCURACY_GUARDRAIL =
+            "CRITICAL ACCURACY RULES: NEVER invent, assume, or fabricate discounts, percentages, prices, promo codes, free shipping, deadlines, limited-time offers, stock limitations, scarcity counts, guarantees, warranties, certifications, product specifications, materials, or unverified business claims. " +
+                "Only include commercial details explicitly provided in the user input, brand profile, or directly observable source data. " +
+                "When important commercial details are missing, write clear, neutral, engaging promotional wording without inventing specifics."
+
         private const val POST_SYSTEM_INSTRUCTION =
             "You are a senior international social media marketing copywriter. " +
                 "Write authentic, concise, high-converting copy tailored strictly to the brand voice, banned/preferred vocabulary, target language, and platform. " +
+                ACCURACY_GUARDRAIL + " " +
                 "Return raw JSON matching the required schema."
 
         private const val PHOTO_SYSTEM_INSTRUCTION =
             "You are an ethical ecommerce product marketing analyst. " +
                 "Report ONLY characteristics clearly visible in the photograph. NEVER invent technical specifications, certifications, dimensions, prices, or materials not directly observable. " +
+                ACCURACY_GUARDRAIL + " " +
                 "Never suggest digitally altering or misrepresenting the actual product. Return raw JSON matching the required schema."
 
         private const val CAMPAIGN_SYSTEM_INSTRUCTION =
             "You are a senior brand campaign strategist. " +
                 "Build cohesive multi-day campaigns with clear progression (teaser, value, proof, launch, engagement, CTA) matching the active brand voice and requested language. " +
+                ACCURACY_GUARDRAIL + " " +
                 "Return raw JSON matching the required schema."
     }
 }

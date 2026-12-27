@@ -39,7 +39,7 @@ import com.example.core.model.CalendarDateUtils
 import com.example.core.model.CalendarPostRecord
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientPrimaryButton
-import com.example.ui.create.StudioTextField
+import com.example.ui.components.PlannedDatePickerField
 import com.example.ui.theme.PostPilotTheme
 
 @Composable
@@ -136,14 +136,15 @@ fun MoveDraftDateDialog(
                     }
                 }
 
-                StudioTextField(
-                    value = targetDate,
-                    onValueChange = {
-                        targetDate = it
+                PlannedDatePickerField(
+                    selectedDateIso = targetDate,
+                    label = s.newDateLabel,
+                    confirmLabel = s.pickerOkLabel,
+                    isError = errorText != null && !CalendarDateUtils.isValidIsoDate(targetDate),
+                    onDateSelected = { iso ->
+                        targetDate = iso
                         errorText = null
                     },
-                    label = s.newDateLabel,
-                    placeholder = today,
                     testTag = "move_draft_date_input"
                 )
 

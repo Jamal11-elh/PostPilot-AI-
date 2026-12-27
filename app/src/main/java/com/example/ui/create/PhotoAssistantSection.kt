@@ -37,7 +37,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,13 +50,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.core.ai.AccuracyWarningCategory
 import com.example.core.localization.AppLocale
 import com.example.core.localization.LocalStudioStrings
 import com.example.core.model.BrandProfile
@@ -65,24 +72,43 @@ import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.IconSquircle
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.PostPilotTheme
+import kotlinx.coroutines.delay
 
 @Composable
 fun PhotoAssistantSection(
     activeBrand: BrandProfile?,
     defaultLocale: AppLocale,
     photoState: UiState<PhotoAnalysisResult?>,
+    accuracyWarnings: List<AccuracyWarningCategory> = emptyList(),
+    generationVersion: Int = 0,
     onAnalyze: (Context, Uri, String, String) -> Unit,
-    onCopyToast: (String) -> Unit
+    onCopyToast: (String) -> Unit,
+    onScrollToResult: suspend (targetTopInRoot: Float) -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val s = LocalStudioStrings.current
     val colors = PostPilotTheme.colors
 
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
     var contextNote by rememberSaveable { mutableStateOf("") }
+    var showMoreOptions by rememberSaveable { mutableStateOf(false) }
+    var resultTopInRoot by remember { mutableFloatStateOf(0f) }
     var selectedLanguage by rememberSaveable(activeBrand?.id) {
         mutableStateOf(AppLocale.fromCode(activeBrand?.preferredLanguage ?: defaultLocale.code))
+    }
+
+    LaunchedEffect(generationVersion) {
+        if (generationVersion > 0 && photoState is UiState.Success && photoState.data != null) {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+            delay(180L)
+            if (resultTopInRoot > 0f) {
+                onScrollToResult(resultTopInRoot)
+            }
+        }
     }
 
     // Zero-permission Android Photo Picker (Play policy compliant)
@@ -254,15 +280,22 @@ fun PhotoAssistantSection(
                     tagPrefix = "photo_lang"
                 )
 
-                StudioTextField(
-                    value = contextNote,
-                    onValueChange = { contextNote = it },
-                    label = s.contextNoteLabel,
-                    placeholder = s.photoContextPlaceholder,
-                    singleLine = false,
-                    minLines = 2,
-                    testTag = "photo_context_input"
-                )
+                StudioMoreOptionsSection(
+                    expanded = showMoreOptions,
+                    filledCount = if (contextNote.isNotBlank()) 1 else 0,
+                    onToggle = { showMoreOptions = !showMoreOptions },
+                    testTag = "photo_more_options_toggle"
+                ) {
+                    StudioTextField(
+                        value = contextNote,
+                        onValueChange = { contextNote = it },
+                        label = s.contextNoteLabel,
+                        placeholder = s.photoContextPlaceholder,
+                        singleLine = false,
+                        minLines = 2,
+                        testTag = "photo_context_input"
+                    )
+                }
 
                 GradientPrimaryButton(
                     text = if (photoState is UiState.Loading) s.analyzing else s.analyzePhoto,
@@ -271,6 +304,8 @@ fun PhotoAssistantSection(
                     isLoading = photoState is UiState.Loading,
                     onClick = {
                         if (uri != null) {
+                            focusManager.clearFocus(force = true)
+                            keyboardController?.hide()
                             onAnalyze(context, uri, contextNote, selectedLanguage.code)
                         }
                     },
@@ -303,17 +338,28 @@ fun PhotoAssistantSection(
             is UiState.Success -> {
                 val result = photoState.data
                 if (result != null) {
-                    StudioBulletOutputCard(
-                        title = s.visibleTraitsLabel,
-                        items = result.visibleCharacteristics,
-                        icon = Icons.Rounded.Visibility,
-                        accent = colors.success,
-                        accentContainer = colors.successSoft,
-                        onCopyAll = {
-                            clipboard.setText(AnnotatedString(result.visibleCharacteristics.joinToString("\n• ", prefix = "• ")))
-                            onCopyToast(s.copiedFmt.format(s.visibleTraitsLabel))
-                        }
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned { coords ->
+                                resultTopInRoot = coords.positionInRoot().y
+                            },
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        StudioAccuracyWarningBanner(categories = accuracyWarnings)
+
+                        StudioBulletOutputCard(
+                            title = s.visibleTraitsLabel,
+                            items = result.visibleCharacteristics,
+                            icon = Icons.Rounded.Visibility,
+                            accent = colors.success,
+                            accentContainer = colors.successSoft,
+                            onCopyAll = {
+                                clipboard.setText(AnnotatedString(result.visibleCharacteristics.joinToString("\n• ", prefix = "• ")))
+                                onCopyToast(s.copiedFmt.format(s.visibleTraitsLabel))
+                            }
+                        )
+                    }
 
                     StudioBulletOutputCard(
                         title = s.descriptionsLabel,

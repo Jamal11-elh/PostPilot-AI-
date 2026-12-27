@@ -17,29 +17,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,7 +54,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.core.ai.FirebasePostPilotAiService
-import com.example.core.config.AiModelConfig
 import com.example.core.data.PostPilotRepository
 import com.example.core.localization.AppLocale
 import com.example.core.localization.LocalStudioStrings
@@ -103,14 +107,30 @@ fun CreateStudioScreen(
     val postState by studioViewModel.postState.collectAsStateWithLifecycle()
     val photoState by studioViewModel.photoState.collectAsStateWithLifecycle()
     val campaignState by studioViewModel.campaignState.collectAsStateWithLifecycle()
+    val postAccuracyWarnings by studioViewModel.postAccuracyWarnings.collectAsStateWithLifecycle()
+    val photoAccuracyWarnings by studioViewModel.photoAccuracyWarnings.collectAsStateWithLifecycle()
+    val campaignAccuracyWarnings by studioViewModel.campaignAccuracyWarnings.collectAsStateWithLifecycle()
     val isSaving by studioViewModel.isSaving.collectAsStateWithLifecycle()
     val savedPostId by studioViewModel.savedPostId.collectAsStateWithLifecycle()
     val postGenerationVersion by studioViewModel.postGenerationVersion.collectAsStateWithLifecycle()
+    val photoGenerationVersion by studioViewModel.photoGenerationVersion.collectAsStateWithLifecycle()
+    val campaignGenerationVersion by studioViewModel.campaignGenerationVersion.collectAsStateWithLifecycle()
     val savedCampaignId by studioViewModel.savedCampaignId.collectAsStateWithLifecycle()
     val lastPostRequest by studioViewModel.lastPostRequest.collectAsStateWithLifecycle()
     val lastCampaignRequest by studioViewModel.lastCampaignRequest.collectAsStateWithLifecycle()
     val feedbackMessage by studioViewModel.feedbackMessage.collectAsStateWithLifecycle()
     val colors = PostPilotTheme.colors
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    var listTopInRoot by remember { mutableFloatStateOf(0f) }
+    val scrollTopMarginPx = remember(density) { with(density) { 12.dp.toPx() } }
+
+    val scrollToResult: suspend (Float) -> Unit = { targetTopInRoot ->
+        val delta = targetTopInRoot - listTopInRoot - scrollTopMarginPx
+        if (delta > 8f) {
+            listState.animateScrollBy(delta)
+        }
+    }
 
     LaunchedEffect(feedbackMessage) {
         val msg = feedbackMessage
@@ -127,7 +147,12 @@ fun CreateStudioScreen(
 
     AmbientAuroraBackground(modifier = modifier) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    listTopInRoot = coords.positionInRoot().y
+                },
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -166,75 +191,43 @@ fun CreateStudioScreen(
                         )
                     }
 
-                    // Active Brand & Configurable Model Context Strip
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    // Active Brand Context Strip
+                    GlassCard(
+                        cornerRadius = 14.dp,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        onClick = onOpenBrands,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("studio_active_brand_chip")
                     ) {
-                        GlassCard(
-                            cornerRadius = 14.dp,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            onClick = onOpenBrands,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("studio_active_brand_chip")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                BrandLogoImage(
-                                    brandName = activeBrand?.businessName ?: "P",
-                                    logoFilePath = activeBrandLogoState?.filePath,
-                                    logoVersion = activeBrandLogoState?.version ?: 0L,
-                                    logoUrl = null,
-                                    size = 26.dp,
-                                    cornerRadius = 8.dp,
-                                    contentDescription = activeBrand?.businessName
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = activeBrand?.businessName ?: studioStrings.noBrandSelected,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.textPrimary,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = activeBrand?.toneOfVoice ?: studioStrings.tapToConfigureVoice,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.elevatedSurface,
-                            border = BorderStroke(1.dp, colors.border)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Memory,
-                                    contentDescription = null,
-                                    tint = colors.primary,
-                                    modifier = Modifier.size(14.dp)
+                            BrandLogoImage(
+                                brandName = activeBrand?.businessName ?: "P",
+                                logoFilePath = activeBrandLogoState?.filePath,
+                                logoVersion = activeBrandLogoState?.version ?: 0L,
+                                logoUrl = null,
+                                size = 28.dp,
+                                cornerRadius = 8.dp,
+                                contentDescription = activeBrand?.businessName
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = activeBrand?.businessName ?: studioStrings.noBrandSelected,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.textPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = AiModelConfig.PRIMARY_GENERAL.modelName,
+                                    text = activeBrand?.toneOfVoice ?: studioStrings.tapToConfigureVoice,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.primary,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -283,6 +276,7 @@ fun CreateStudioScreen(
                             activeBrand = activeBrand,
                             defaultLocale = selectedLocale,
                             postState = postState,
+                            accuracyWarnings = postAccuracyWarnings,
                             generationVersion = postGenerationVersion,
                             savedPostId = savedPostId,
                             isSaving = isSaving,
@@ -292,21 +286,27 @@ fun CreateStudioScreen(
                             onSave = { req, result ->
                                 studioViewModel.savePost(activeBrand?.id, req, result)
                             },
-                            onCopyToast = onShowMessage
+                            onCopyToast = onShowMessage,
+                            onScrollToResult = scrollToResult
                         )
                         CreateStudioMode.PHOTO -> PhotoAssistantSection(
                             activeBrand = activeBrand,
                             defaultLocale = selectedLocale,
                             photoState = photoState,
+                            accuracyWarnings = photoAccuracyWarnings,
+                            generationVersion = photoGenerationVersion,
                             onAnalyze = { ctx, uri, note, lang ->
                                 studioViewModel.analyzePhoto(ctx, uri, note, lang, activeBrand)
                             },
-                            onCopyToast = onShowMessage
+                            onCopyToast = onShowMessage,
+                            onScrollToResult = scrollToResult
                         )
                         CreateStudioMode.CAMPAIGN -> CampaignGeneratorSection(
                             activeBrand = activeBrand,
                             defaultLocale = selectedLocale,
                             campaignState = campaignState,
+                            accuracyWarnings = campaignAccuracyWarnings,
+                            generationVersion = campaignGenerationVersion,
                             savedCampaignId = savedCampaignId,
                             isSaving = isSaving,
                             lastRequest = lastCampaignRequest,
@@ -314,7 +314,8 @@ fun CreateStudioScreen(
                             onSave = { req, result ->
                                 studioViewModel.saveCampaign(activeBrand?.id, req, result)
                             },
-                            onCopyToast = onShowMessage
+                            onCopyToast = onShowMessage,
+                            onScrollToResult = scrollToResult
                         )
                     }
 

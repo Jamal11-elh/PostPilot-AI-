@@ -39,7 +39,7 @@ import com.example.core.model.CalendarDateUtils
 import com.example.core.model.CampaignRecord
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientPrimaryButton
-import com.example.ui.create.StudioTextField
+import com.example.ui.components.PlannedDatePickerField
 import com.example.ui.theme.PostPilotTheme
 
 @Composable
@@ -144,14 +144,15 @@ fun ScheduleCampaignDialog(
                     }
                 }
 
-                StudioTextField(
-                    value = startDate,
-                    onValueChange = {
-                        startDate = it
+                PlannedDatePickerField(
+                    selectedDateIso = startDate,
+                    label = s.startDateLabel,
+                    confirmLabel = s.pickerOkLabel,
+                    isError = errorText != null && !CalendarDateUtils.isValidIsoDate(startDate),
+                    onDateSelected = { iso ->
+                        startDate = iso
                         errorText = null
                     },
-                    label = s.startDateLabel,
-                    placeholder = today,
                     testTag = "schedule_campaign_date_input"
                 )
 

@@ -50,6 +50,7 @@ import com.example.core.preferences.LocalAvatarState
 import com.example.ui.components.BrandLogoImage
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientPrimaryButton
+import com.example.ui.components.PlannedDatePickerField
 import com.example.ui.create.StudioChipSelector
 import com.example.ui.create.StudioTextField
 import com.example.ui.theme.PostPilotTheme
@@ -156,14 +157,15 @@ fun CalendarDraftDialog(
                     testTag = "calendar_draft_title_input"
                 )
 
-                StudioTextField(
-                    value = plannedDate,
-                    onValueChange = {
-                        plannedDate = it
+                PlannedDatePickerField(
+                    selectedDateIso = plannedDate,
+                    label = s.plannedDateLabel,
+                    confirmLabel = s.pickerOkLabel,
+                    isError = errorText != null && !CalendarDateUtils.isValidIsoDate(plannedDate),
+                    onDateSelected = { iso ->
+                        plannedDate = iso
                         errorText = null
                     },
-                    label = s.plannedDateLabel,
-                    placeholder = CalendarDateUtils.todayIso(),
                     testTag = "calendar_draft_date_input"
                 )
 

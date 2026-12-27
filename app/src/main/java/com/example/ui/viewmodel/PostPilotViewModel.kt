@@ -7,6 +7,8 @@ import com.example.core.billing.DevPreviewBillingProvider
 import com.example.core.data.MediaStorageError
 import com.example.core.data.MediaStorageRepository
 import com.example.core.data.PostPilotRepository
+import com.example.core.data.UserFacingErrorMapper
+import com.example.core.data.UserFriendlyErrorMessages
 import com.example.core.data.classifyMediaStorageError
 import com.example.core.localization.AppLocale
 import com.example.core.localization.AppStrings
@@ -168,7 +170,7 @@ class PostPilotViewModel(
                 defaultLocale = initialLocale.code,
                 photoUrl = null
             ).onFailure { error ->
-                _initError.value = error.localizedMessage ?: strings.errInitAccount
+                _initError.value = friendlyError(error, strings.errInitAccount, "initializeAccount")
             }
         }
     }
@@ -220,8 +222,7 @@ class PostPilotViewModel(
                     onSuccess()
                 }
                 .onFailure { error ->
-                    val message = error.localizedMessage?.takeIf { it.isNotBlank() }
-                        ?: profileStrings.photoSaveFailedMessage
+                    val message = friendlyError(error, profileStrings.photoSaveFailedMessage, "uploadUserAvatar")
                     _avatarUploadState.value = ImageUploadState.Error(message)
                     _actionMessage.value = message
                 }
@@ -248,8 +249,7 @@ class PostPilotViewModel(
                     onSuccess()
                 }
                 .onFailure { error ->
-                    val message = error.localizedMessage?.takeIf { it.isNotBlank() }
-                        ?: profileStrings.photoSaveFailedMessage
+                    val message = friendlyError(error, profileStrings.photoSaveFailedMessage, "removeUserAvatar")
                     _avatarUploadState.value = ImageUploadState.Error(message)
                     _actionMessage.value = message
                 }
@@ -277,8 +277,7 @@ class PostPilotViewModel(
                     onSuccess()
                 }
                 .onFailure { error ->
-                    val message = error.localizedMessage?.takeIf { it.isNotBlank() }
-                        ?: profileStrings.brandLogoUploadFailedMessage
+                    val message = friendlyError(error, profileStrings.brandLogoUploadFailedMessage, "uploadBrandLogo")
                     setBrandUploadState(brandId, ImageUploadState.Error(message))
                     _actionMessage.value = message
                 }
@@ -306,8 +305,7 @@ class PostPilotViewModel(
                     onSuccess()
                 }
                 .onFailure { error ->
-                    val message = error.localizedMessage?.takeIf { it.isNotBlank() }
-                        ?: profileStrings.brandLogoUploadFailedMessage
+                    val message = friendlyError(error, profileStrings.brandLogoUploadFailedMessage, "removeBrandLogo")
                     setBrandUploadState(brandId, ImageUploadState.Error(message))
                     _actionMessage.value = message
                 }
@@ -327,7 +325,7 @@ class PostPilotViewModel(
             MediaStorageError.QUOTA_EXCEEDED -> profileStrings.errUploadQuotaExceeded
             MediaStorageError.NETWORK -> profileStrings.errUploadNetwork
             MediaStorageError.OBJECT_NOT_FOUND -> fallback
-            MediaStorageError.UNKNOWN -> error.localizedMessage?.takeIf { it.isNotBlank() } ?: fallback
+            MediaStorageError.UNKNOWN -> friendlyError(error, fallback, "mediaOperation")
         }
     }
 
@@ -351,7 +349,7 @@ class PostPilotViewModel(
                 }
                 .onFailure { error ->
                     _isBusy.value = false
-                    _actionMessage.value = error.localizedMessage ?: strings.errUpdateProfile
+                    _actionMessage.value = friendlyError(error, strings.errUpdateProfile, "updateUserProfile")
                 }
         }
     }
@@ -367,7 +365,7 @@ class PostPilotViewModel(
                 }
                 .onFailure { error ->
                     _isBusy.value = false
-                    _actionMessage.value = error.localizedMessage ?: strings.errSaveOnboarding
+                    _actionMessage.value = friendlyError(error, strings.errSaveOnboarding, "completeOnboarding")
                 }
         }
     }
@@ -377,7 +375,7 @@ class PostPilotViewModel(
             _isBusy.value = true
             repository.setActiveBrand(brandId)
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: strings.errSwitchBrand
+                    _actionMessage.value = friendlyError(error, strings.errSwitchBrand, "setActiveBrand")
                 }
             _isBusy.value = false
         }
@@ -396,7 +394,7 @@ class PostPilotViewModel(
                 }
                 .onFailure { error ->
                     _isBusy.value = false
-                    _actionMessage.value = error.localizedMessage ?: strings.errCreateBrand
+                    _actionMessage.value = friendlyError(error, strings.errCreateBrand, "createBrand")
                 }
         }
     }
@@ -411,7 +409,7 @@ class PostPilotViewModel(
                 }
                 .onFailure { error ->
                     _isBusy.value = false
-                    _actionMessage.value = error.localizedMessage ?: strings.errUpdateBrand
+                    _actionMessage.value = friendlyError(error, strings.errUpdateBrand, "updateBrand")
                 }
         }
     }
@@ -429,7 +427,7 @@ class PostPilotViewModel(
                     }
                 }
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: strings.errDeleteBrand
+                    _actionMessage.value = friendlyError(error, strings.errDeleteBrand, "deleteBrand")
                 }
             _isBusy.value = false
         }
@@ -443,7 +441,7 @@ class PostPilotViewModel(
             repository.updateGeneratedContentStatus(contentId, status)
                 .onSuccess { _actionMessage.value = strings.msgStatusUpdatedFmt.format(status.label) }
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: strings.errUpdateStatus
+                    _actionMessage.value = friendlyError(error, strings.errUpdateStatus, "updateGeneratedContentStatus")
                 }
             _isBusy.value = false
         }
@@ -475,7 +473,7 @@ class PostPilotViewModel(
                 _actionMessage.value = strings.msgPostUpdated
                 onSuccess()
             }.onFailure { error ->
-                _actionMessage.value = error.localizedMessage ?: strings.errUpdatePost
+                _actionMessage.value = friendlyError(error, strings.errUpdatePost, "updateGeneratedContent")
             }
             _isBusy.value = false
         }
@@ -487,7 +485,7 @@ class PostPilotViewModel(
             repository.deleteGeneratedContent(contentId)
                 .onSuccess { _actionMessage.value = strings.msgPostDeleted }
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: strings.errDeletePost
+                    _actionMessage.value = friendlyError(error, strings.errDeletePost, "deleteGeneratedContent")
                 }
             _isBusy.value = false
         }
@@ -499,7 +497,7 @@ class PostPilotViewModel(
             repository.deleteCampaign(campaignId)
                 .onSuccess { _actionMessage.value = strings.msgCampaignDeleted }
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: strings.errDeleteCampaign
+                    _actionMessage.value = friendlyError(error, strings.errDeleteCampaign, "deleteCampaign")
                 }
             _isBusy.value = false
         }
@@ -517,7 +515,7 @@ class PostPilotViewModel(
                     onSuccess()
                 }
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: strings.errScheduleDraft
+                    _actionMessage.value = friendlyError(error, strings.errScheduleDraft, "createCalendarPost")
                 }
             _isBusy.value = false
         }
@@ -551,7 +549,7 @@ class PostPilotViewModel(
                     onSuccess()
                 }
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: strings.errUpdateCalendar
+                    _actionMessage.value = friendlyError(error, strings.errUpdateCalendar, "updateCalendarPost")
                 }
             _isBusy.value = false
         }
@@ -563,7 +561,7 @@ class PostPilotViewModel(
             repository.deleteCalendarPost(postId)
                 .onSuccess { _actionMessage.value = strings.msgCalendarDeleted }
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: strings.errDeleteCalendar
+                    _actionMessage.value = friendlyError(error, strings.errDeleteCalendar, "deleteCalendarPost")
                 }
             _isBusy.value = false
         }
@@ -593,7 +591,7 @@ class PostPilotViewModel(
                     onSuccess(count)
                 }
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: strings.errScheduleCampaign
+                    _actionMessage.value = friendlyError(error, strings.errScheduleCampaign, "scheduleCampaignToCalendar")
                 }
             _isBusy.value = false
         }
@@ -627,7 +625,7 @@ class PostPilotViewModel(
                     onSuccess()
                 }
                 .onFailure { error ->
-                    _actionMessage.value = error.localizedMessage ?: strings.errDuplicateDraft
+                    _actionMessage.value = friendlyError(error, strings.errDuplicateDraft, "duplicateCalendarPost")
                 }
             _isBusy.value = false
         }
@@ -657,18 +655,33 @@ class PostPilotViewModel(
                 _actionMessage.value = strings.msgDraftMovedFmt.format(newDateIso.trim())
                 onSuccess()
             }.onFailure { error ->
-                _actionMessage.value = error.localizedMessage ?: strings.errMoveDraft
+                _actionMessage.value = friendlyError(error, strings.errMoveDraft, "moveCalendarPostDate")
             }
             _isBusy.value = false
         }
     }
+
+    private fun friendlyError(error: Throwable, fallback: String, operation: String): String =
+        UserFacingErrorMapper.resolve(
+            error = error,
+            messages = UserFriendlyErrorMessages(
+                permissionDenied = strings.errPermissionDenied,
+                sessionExpired = strings.errSessionExpired,
+                networkUnavailable = strings.errNetworkUnavailable,
+                timeout = strings.errRequestTimedOut,
+                serviceBusy = strings.errServiceBusy,
+                serviceUnavailable = strings.errServiceUnavailable
+            ),
+            fallback = fallback,
+            logTag = "PostPilotVM",
+            logOperation = operation
+        )
 
     private fun unwrapFlowError(error: Throwable, fallback: String): UiState.Error {
         val firestoreError = generateSequence(error) { it.cause }
             .filterIsInstance<FirebaseFirestoreException>()
             .firstOrNull()
         if (firestoreError == null && error is CancellationException) throw error
-        val rootError = firestoreError ?: error
-        return UiState.Error(rootError.localizedMessage ?: fallback)
+        return UiState.Error(friendlyError(firestoreError ?: error, fallback, "observeStream"))
     }
 }

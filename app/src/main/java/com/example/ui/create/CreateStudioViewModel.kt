@@ -2,11 +2,16 @@ package com.example.ui.create
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.ai.AccuracyWarningCategory
+import com.example.core.ai.AiClaimValidator
 import com.example.core.ai.ImageBitmapLoader
 import com.example.core.ai.PostPilotAiService
 import com.example.core.data.PostPilotRepository
+import com.example.core.data.UserFacingErrorMapper
+import com.example.core.data.UserFriendlyErrorMessages
 import com.example.core.localization.StudioStrings
 import com.example.core.localization.englishStudioStrings
 import com.example.core.model.BrandProfile
@@ -20,6 +25,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+private const val STUDIO_LOG_TAG = "PostPilotStudio"
 
 enum class CreateStudioMode(val label: String) {
     POST("Post"),
@@ -51,6 +58,15 @@ class CreateStudioViewModel(
     private val _campaignState = MutableStateFlow<UiState<GeneratedCampaignResult?>>(UiState.Success(null))
     val campaignState: StateFlow<UiState<GeneratedCampaignResult?>> = _campaignState.asStateFlow()
 
+    private val _postAccuracyWarnings = MutableStateFlow<List<AccuracyWarningCategory>>(emptyList())
+    val postAccuracyWarnings: StateFlow<List<AccuracyWarningCategory>> = _postAccuracyWarnings.asStateFlow()
+
+    private val _photoAccuracyWarnings = MutableStateFlow<List<AccuracyWarningCategory>>(emptyList())
+    val photoAccuracyWarnings: StateFlow<List<AccuracyWarningCategory>> = _photoAccuracyWarnings.asStateFlow()
+
+    private val _campaignAccuracyWarnings = MutableStateFlow<List<AccuracyWarningCategory>>(emptyList())
+    val campaignAccuracyWarnings: StateFlow<List<AccuracyWarningCategory>> = _campaignAccuracyWarnings.asStateFlow()
+
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
 
@@ -69,6 +85,12 @@ class CreateStudioViewModel(
     private val _postGenerationVersion = MutableStateFlow(0)
     val postGenerationVersion: StateFlow<Int> = _postGenerationVersion.asStateFlow()
 
+    private val _photoGenerationVersion = MutableStateFlow(0)
+    val photoGenerationVersion: StateFlow<Int> = _photoGenerationVersion.asStateFlow()
+
+    private val _campaignGenerationVersion = MutableStateFlow(0)
+    val campaignGenerationVersion: StateFlow<Int> = _campaignGenerationVersion.asStateFlow()
+
     private val _savedCampaignId = MutableStateFlow<String?>(null)
     val savedCampaignId: StateFlow<String?> = _savedCampaignId.asStateFlow()
 
@@ -86,10 +108,13 @@ class CreateStudioViewModel(
     ) {
         _lastPostRequest.value = request
         _savedPostId.value = null
+        _postAccuracyWarnings.value = emptyList()
         _postState.value = UiState.Loading
         viewModelScope.launch {
             try {
                 val result = aiService.generatePost(request, brand)
+                val sourceText = AiClaimValidator.buildSourceTextForPost(request, brand)
+                _postAccuracyWarnings.value = AiClaimValidator.validatePost(result, sourceText)
                 _postGenerationVersion.value += 1
                 _postState.value = UiState.Success(result)
             } catch (e: CancellationException) {
@@ -124,9 +149,14 @@ class CreateStudioViewModel(
                 _savedPostId.value = docId
                 _feedbackMessage.value = strings.msgPostSaved
             }.onFailure { err ->
-                _feedbackMessage.value = strings.errSavePostFmt.format(
-                    err.localizedMessage ?: strings.unknownErrorFallback
+                val friendly = UserFacingErrorMapper.resolve(
+                    error = err,
+                    messages = studioErrorMessages(strings.actionPostGeneration),
+                    fallback = strings.errSavePostFmt.format(strings.unknownErrorFallback),
+                    logTag = STUDIO_LOG_TAG,
+                    logOperation = "savePost"
                 )
+                _feedbackMessage.value = friendly
             }
         }
     }
@@ -138,12 +168,14 @@ class CreateStudioViewModel(
         languageCode: String,
         brand: BrandProfile?
     ) {
+        _photoAccuracyWarnings.value = emptyList()
         _photoState.value = UiState.Loading
         viewModelScope.launch {
             val bitmapResult = ImageBitmapLoader.loadScaledBitmap(context.applicationContext, imageUri)
             val bitmap = bitmapResult.getOrElse { err ->
+                logImageReadError(err)
                 _photoState.value = UiState.Error(
-                    strings.errReadImageFmt.format(err.localizedMessage ?: strings.invalidFileFallback)
+                    strings.errReadImageFmt.format(strings.invalidFileFallback)
                 )
                 return@launch
             }
@@ -154,6 +186,9 @@ class CreateStudioViewModel(
                     languageCode = languageCode,
                     brand = brand
                 )
+                val sourceText = AiClaimValidator.buildSourceTextForPhoto(contextNote.trim(), brand)
+                _photoAccuracyWarnings.value = AiClaimValidator.validatePhotoAnalysis(result, sourceText)
+                _photoGenerationVersion.value += 1
                 _photoState.value = UiState.Success(result)
             } catch (e: CancellationException) {
                 throw e
@@ -169,10 +204,14 @@ class CreateStudioViewModel(
     ) {
         _lastCampaignRequest.value = request
         _savedCampaignId.value = null
+        _campaignAccuracyWarnings.value = emptyList()
         _campaignState.value = UiState.Loading
         viewModelScope.launch {
             try {
                 val result = aiService.generateCampaign(request, brand)
+                val sourceText = AiClaimValidator.buildSourceTextForCampaign(request, brand)
+                _campaignAccuracyWarnings.value = AiClaimValidator.validateCampaign(result, sourceText)
+                _campaignGenerationVersion.value += 1
                 _campaignState.value = UiState.Success(result)
             } catch (e: CancellationException) {
                 throw e
@@ -200,26 +239,43 @@ class CreateStudioViewModel(
                 _savedCampaignId.value = docId
                 _feedbackMessage.value = strings.msgCampaignSavedFmt.format(result.durationDays)
             }.onFailure { err ->
-                _feedbackMessage.value = strings.errSaveCampaignFmt.format(
-                    err.localizedMessage ?: strings.unknownErrorFallback
+                val friendly = UserFacingErrorMapper.resolve(
+                    error = err,
+                    messages = studioErrorMessages(strings.actionCampaignGeneration),
+                    fallback = strings.errSaveCampaignFmt.format(strings.unknownErrorFallback),
+                    logTag = STUDIO_LOG_TAG,
+                    logOperation = "saveCampaign"
                 )
+                _feedbackMessage.value = friendly
             }
         }
     }
 
+    private fun studioErrorMessages(actionLabel: String): UserFriendlyErrorMessages =
+        UserFriendlyErrorMessages(
+            permissionDenied = strings.errPermissionDenied,
+            sessionExpired = strings.errSessionExpired,
+            networkUnavailable = strings.errNetworkUnavailable,
+            timeout = strings.errAiTimeoutFmt.format(actionLabel),
+            serviceBusy = strings.errQuotaReached,
+            serviceUnavailable = strings.errServiceUnavailable
+        )
+
     private fun formatAiError(error: Exception, actionLabel: String): String {
-        val raw = error.localizedMessage.orEmpty().trim()
-        return when {
-            raw.contains("app check", ignoreCase = true) ->
-                strings.errAppCheckBlocked
-            raw.contains("quota", ignoreCase = true) || raw.contains("429") ->
-                strings.errQuotaReached
-            raw.contains("timeout", ignoreCase = true) ->
-                strings.errAiTimeoutFmt.format(actionLabel)
-            raw.isNotEmpty() ->
-                strings.errAiFailedWithDetailFmt.format(actionLabel, raw)
-            else ->
-                strings.errAiFailedGenericFmt.format(actionLabel)
+        return UserFacingErrorMapper.resolve(
+            error = error,
+            messages = studioErrorMessages(actionLabel),
+            fallback = strings.errAiFailedGenericFmt.format(actionLabel),
+            logTag = STUDIO_LOG_TAG,
+            logOperation = actionLabel
+        )
+    }
+
+    private fun logImageReadError(error: Throwable) {
+        try {
+            Log.e(STUDIO_LOG_TAG, "Failed to read selected photo for analysis: ${error.message}", error)
+        } catch (_: RuntimeException) {
+            // Safe no-op in plain JVM unit tests.
         }
     }
 }
