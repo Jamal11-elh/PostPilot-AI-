@@ -210,7 +210,14 @@ data class StudioStrings(
     val errSessionExpired: String,
     val errNetworkUnavailable: String,
     val errServiceUnavailable: String,
-    val pickerOkLabel: String
+    val pickerOkLabel: String,
+    val errPhotoCacheUnavailable: String,
+    val errPhotoAccessFailed: String,
+    val errPhotoUnsupportedFormat: String,
+    val errPhotoDecodeFailed: String,
+    val errPhotoConversionFailed: String,
+    val errPhotoResponseFailed: String,
+    val removePhotoLabel: String
 )
 
 val LocalStudioStrings = staticCompositionLocalOf { englishStudioStrings }
@@ -420,11 +427,18 @@ val englishStudioStrings = StudioStrings(
     accuracyCatDeadline = "deadlines",
     accuracyCatStock = "stock limits",
     accuracyCatGuarantee = "guarantees",
-    errPermissionDenied = "You don't have permission to save this right now. Please sign in again or contact support.",
+    errPermissionDenied = "This save was rejected by workspace permissions. Please try again later or contact support if the issue continues.",
     errSessionExpired = "Your session has expired. Please sign in again to continue.",
     errNetworkUnavailable = "No internet connection. Check your connection and try again.",
     errServiceUnavailable = "This service is temporarily unavailable. Please try again shortly.",
-    pickerOkLabel = "OK"
+    pickerOkLabel = "OK",
+    errPhotoCacheUnavailable = "This photo is no longer available. Please select it again.",
+    errPhotoAccessFailed = "Could not open the selected photo. Please check access or choose another image.",
+    errPhotoUnsupportedFormat = "Unsupported image format. Please choose a JPEG, PNG, or WebP photo.",
+    errPhotoDecodeFailed = "This image could not be read. It may be damaged—please try another photo.",
+    errPhotoConversionFailed = "Could not prepare this photo for analysis. Please try another image.",
+    errPhotoResponseFailed = "The analysis response could not be read. Please try again.",
+    removePhotoLabel = "Remove"
 )
 
 val frenchStudioStrings = StudioStrings(
@@ -625,11 +639,18 @@ val frenchStudioStrings = StudioStrings(
     accuracyCatDeadline = "des délais",
     accuracyCatStock = "des limites de stock",
     accuracyCatGuarantee = "des garanties",
-    errPermissionDenied = "Vous n'avez pas l'autorisation d'enregistrer cet élément pour le moment. Reconnectez-vous ou contactez l'assistance.",
+    errPermissionDenied = "Cet enregistrement a été refusé par les autorisations de l'espace de travail. Réessayez plus tard ou contactez l'assistance si le problème persiste.",
     errSessionExpired = "Votre session a expiré. Veuillez vous reconnecter pour continuer.",
     errNetworkUnavailable = "Pas de connexion Internet. Vérifiez votre réseau et réessayez.",
     errServiceUnavailable = "Ce service est temporairement indisponible. Veuillez réessayer bientôt.",
-    pickerOkLabel = "OK"
+    pickerOkLabel = "OK",
+    errPhotoCacheUnavailable = "Cette photo n'est plus disponible. Veuillez la sélectionner à nouveau.",
+    errPhotoAccessFailed = "Impossible d'ouvrir la photo sélectionnée. Vérifiez l'accès ou choisissez une autre image.",
+    errPhotoUnsupportedFormat = "Format d'image non pris en charge. Choisissez une photo JPEG, PNG ou WebP.",
+    errPhotoDecodeFailed = "Cette image n'a pas pu être lue. Elle est peut-être endommagée — essayez une autre photo.",
+    errPhotoConversionFailed = "Impossible de préparer cette photo pour l'analyse. Essayez une autre image.",
+    errPhotoResponseFailed = "La réponse d'analyse n'a pas pu être lue. Veuillez réessayer.",
+    removePhotoLabel = "Retirer"
 )
 
 val spanishStudioStrings = StudioStrings(
@@ -830,11 +851,18 @@ val spanishStudioStrings = StudioStrings(
     accuracyCatDeadline = "plazos",
     accuracyCatStock = "límites de stock",
     accuracyCatGuarantee = "garantías",
-    errPermissionDenied = "No tienes permiso para guardar esto ahora. Inicia sesión de nuevo o contacta con soporte.",
+    errPermissionDenied = "Este guardado fue rechazado por los permisos del espacio de trabajo. Inténtalo más tarde o contacta con soporte si continúa.",
     errSessionExpired = "Tu sesión ha caducado. Inicia sesión de nuevo para continuar.",
     errNetworkUnavailable = "Sin conexión a Internet. Revisa tu conexión e inténtalo de nuevo.",
     errServiceUnavailable = "Este servicio no está disponible temporalmente. Inténtalo de nuevo en breve.",
-    pickerOkLabel = "OK"
+    pickerOkLabel = "OK",
+    errPhotoCacheUnavailable = "Esta foto ya no está disponible. Por favor, selecciónala de nuevo.",
+    errPhotoAccessFailed = "No se pudo abrir la foto seleccionada. Comprueba el acceso o elige otra imagen.",
+    errPhotoUnsupportedFormat = "Formato de imagen no compatible. Elige una foto JPEG, PNG o WebP.",
+    errPhotoDecodeFailed = "No se pudo procesar esta imagen. Puede estar dañada; prueba con otra foto.",
+    errPhotoConversionFailed = "No se pudo preparar esta foto para el análisis. Prueba con otra imagen.",
+    errPhotoResponseFailed = "No se pudo leer la respuesta del análisis. Inténtalo de nuevo.",
+    removePhotoLabel = "Quitar"
 )
 
 val arabicStudioStrings = StudioStrings(
@@ -1035,9 +1063,16 @@ val arabicStudioStrings = StudioStrings(
     accuracyCatDeadline = "مواعيد نهائية",
     accuracyCatStock = "حدود كمية",
     accuracyCatGuarantee = "ضمانات",
-    errPermissionDenied = "ليست لديك صلاحية لحفظ هذا حالياً. يرجى تسجيل الدخول مجدداً أو التواصل مع الدعم.",
+    errPermissionDenied = "تم رفض الحفظ بسبب صلاحيات مساحة العمل. يرجى المحاولة لاحقاً أو التواصل مع الدعم إذا استمرت المشكلة.",
     errSessionExpired = "انتهت صلاحية جلستك. يرجى تسجيل الدخول مجدداً للمتابعة.",
     errNetworkUnavailable = "لا يوجد اتصال بالإنترنت. تحقق من الاتصال وحاول مجدداً.",
     errServiceUnavailable = "هذه الخدمة غير متوفرة مؤقتاً. يرجى المحاولة بعد قليل.",
-    pickerOkLabel = "حسناً"
+    pickerOkLabel = "حسناً",
+    errPhotoCacheUnavailable = "هذه الصورة لم تعد متوفرة. يرجى اختيارها مرة أخرى.",
+    errPhotoAccessFailed = "تعذر فتح الصورة المحددة. تحقق من صلاحية الوصول أو اختر صورة أخرى.",
+    errPhotoUnsupportedFormat = "تنسيق الصورة غير مدعوم. يرجى اختيار صورة JPEG أو PNG أو WebP.",
+    errPhotoDecodeFailed = "تعذر معالجة هذه الصورة. قد تكون تالفة — يرجى تجربة صورة أخرى.",
+    errPhotoConversionFailed = "تعذر تجهيز هذه الصورة للتحليل. يرجى تجربة صورة أخرى.",
+    errPhotoResponseFailed = "تعذر قراءة نتيجة التحليل. يرجى المحاولة مجدداً.",
+    removePhotoLabel = "إزالة"
 )

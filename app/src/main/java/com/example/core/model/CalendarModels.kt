@@ -44,7 +44,8 @@ data class CalendarPostInput(
     val status: ContentStatus = ContentStatus.PLANNED,
     val brandId: String? = null,
     val linkedContentId: String? = null,
-    val linkedCampaignId: String? = null
+    val linkedCampaignId: String? = null,
+    val pendingPostId: String? = null
 )
 
 /**

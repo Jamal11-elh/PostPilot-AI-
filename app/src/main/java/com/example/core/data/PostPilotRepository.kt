@@ -1,6 +1,7 @@
 package com.example.core.data
 
 import com.example.core.firebase.OperationType
+import com.example.core.firebase.buildPayloadSchemaSummary
 import com.example.core.firebase.handleFirestoreError
 import com.example.core.model.BrandColorUtils
 import com.example.core.model.BrandProfile
@@ -762,8 +763,11 @@ class PostPilotRepository(
 
     suspend fun createCalendarPost(input: CalendarPostInput): Result<String> {
         var path = "users/unauthenticated/calendarPosts"
+        var targetUid: String? = null
+        var payloadSchema: Map<String, String> = emptyMap()
         return try {
             val uid = requireUserId()
+            targetUid = uid
             val safeTitle = input.title.trim().take(160)
             require(safeTitle.isNotEmpty()) { "Title is required" }
             val safeDate = input.plannedDate.trim()
@@ -773,8 +777,12 @@ class PostPilotRepository(
             val safeBrandId = input.brandId?.takeIf { it.matches(VALID_ID_REGEX) }
             val safeLinkedContent = input.linkedContentId?.takeIf { it.matches(VALID_ID_REGEX) }
             val safeLinkedCampaign = input.linkedCampaignId?.takeIf { it.matches(VALID_ID_REGEX) }
+            val safePendingId = input.pendingPostId?.trim()?.takeIf {
+                it.length in 1..128 && it.matches(VALID_ID_REGEX)
+            }
 
-            val docRef = userDoc(uid).collection("calendarPosts").document()
+            val colRef = userDoc(uid).collection("calendarPosts")
+            val docRef = if (safePendingId != null) colRef.document(safePendingId) else colRef.document()
             path = docRef.path
             val payload = mapOf(
                 "userId" to uid,
@@ -789,12 +797,36 @@ class PostPilotRepository(
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null }
-            docRef.set(payload).await()
+            payloadSchema = buildPayloadSchemaSummary(payload)
+
+            if (safeLinkedContent != null) {
+                // Atomic batch: create the planned calendar post and mark the linked Library
+                // draft as "planned" together so neither commits without the other.
+                val contentRef = userDoc(uid).collection("generatedContent").document(safeLinkedContent)
+                val batch = db.batch()
+                batch.set(docRef, payload)
+                batch.update(
+                    contentRef,
+                    mapOf(
+                        "status" to ContentStatus.PLANNED.key,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                batch.commit().await()
+            } else {
+                docRef.set(payload).await()
+            }
             Result.success(docRef.id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
+            handleFirestoreError(
+                exception = e,
+                operationType = if (input.linkedContentId != null) OperationType.WRITE else OperationType.CREATE,
+                path = path,
+                targetUid = targetUid,
+                payloadSchema = payloadSchema
+            )
             Result.failure(e)
         }
     }
@@ -981,5 +1013,12 @@ class PostPilotRepository(
         private val VALID_ID_REGEX = Regex("^[a-zA-Z0-9_\\-]+$")
         private val ALLOWED_PLATFORMS = setOf("instagram", "facebook", "tiktok", "linkedin", "x", "pinterest")
         private val ALLOWED_CONTENT_STATUSES = setOf("draft", "ready", "planned")
+
+        /**
+         * Generates a Firestore-safe client document ID matching security rules (`^[a-zA-Z0-9_\-]+$`, <= 128 chars)
+         * so retries of the same scheduling session stay idempotent.
+         */
+        fun generatePendingPostId(): String =
+            "plan_${java.util.UUID.randomUUID().toString().replace("-", "").take(24)}"
     }
 }

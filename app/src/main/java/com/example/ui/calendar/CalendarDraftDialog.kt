@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.core.data.PostPilotRepository
 import com.example.core.localization.LocalAppStrings
 import com.example.core.localization.LocalStudioStrings
 import com.example.core.model.BrandProfile
@@ -115,6 +116,9 @@ fun CalendarDraftDialog(
         )
     }
     var errorText by remember { mutableStateOf<String?>(null) }
+    val pendingPostId = remember(existingDraft, prefillContent) {
+        if (existingDraft == null) PostPilotRepository.generatePendingPostId() else null
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -338,7 +342,8 @@ fun CalendarDraftDialog(
                                             status = status,
                                             brandId = selectedBrandId,
                                             linkedContentId = prefillContent?.id,
-                                            linkedCampaignId = prefillContent?.campaignId
+                                            linkedCampaignId = prefillContent?.campaignId,
+                                            pendingPostId = pendingPostId
                                         )
                                     )
                                 }

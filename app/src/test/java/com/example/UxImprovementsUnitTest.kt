@@ -281,8 +281,12 @@ class UxImprovementsUnitTest {
             UserFacingErrorMapper.classify(RuntimeException("Gateway timeout 504"))
         )
         assertEquals(
+            UserErrorCategory.VALIDATION,
+            UserFacingErrorMapper.classify(IllegalArgumentException("unexpected invalid field"))
+        )
+        assertEquals(
             UserErrorCategory.GENERIC,
-            UserFacingErrorMapper.classify(IllegalArgumentException("unexpected internal state"))
+            UserFacingErrorMapper.classify(IllegalStateException("unexpected internal state"))
         )
     }
 

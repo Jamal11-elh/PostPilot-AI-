@@ -17,6 +17,7 @@ import java.net.UnknownHostException
 enum class UserErrorCategory {
     PERMISSION_DENIED,
     SESSION_EXPIRED,
+    VALIDATION,
     NETWORK_UNAVAILABLE,
     TIMEOUT,
     SERVICE_BUSY,
@@ -30,7 +31,8 @@ data class UserFriendlyErrorMessages(
     val networkUnavailable: String,
     val timeout: String,
     val serviceBusy: String,
-    val serviceUnavailable: String
+    val serviceUnavailable: String,
+    val validationError: String = ""
 )
 
 object UserFacingErrorMapper {
@@ -48,6 +50,7 @@ object UserFacingErrorMapper {
             return when (firestoreException.code) {
                 FirebaseFirestoreException.Code.PERMISSION_DENIED -> UserErrorCategory.PERMISSION_DENIED
                 FirebaseFirestoreException.Code.UNAUTHENTICATED -> UserErrorCategory.SESSION_EXPIRED
+                FirebaseFirestoreException.Code.INVALID_ARGUMENT -> UserErrorCategory.VALIDATION
                 FirebaseFirestoreException.Code.UNAVAILABLE -> UserErrorCategory.NETWORK_UNAVAILABLE
                 FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> UserErrorCategory.TIMEOUT
                 FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED -> UserErrorCategory.SERVICE_BUSY
@@ -72,12 +75,24 @@ object UserFacingErrorMapper {
             return UserErrorCategory.NETWORK_UNAVAILABLE
         }
 
+        if (causes.any { it is IllegalArgumentException }) {
+            return UserErrorCategory.VALIDATION
+        }
+
         val combined = causes.mapNotNull { it.message }.joinToString(" ").lowercase()
         return when {
+            combined.contains("must be signed in") ||
+                combined.contains("unauthenticated") ||
+                combined.contains("auth token") ||
+                combined.contains("session expired") ->
+                UserErrorCategory.SESSION_EXPIRED
             combined.contains("permission_denied") || combined.contains("missing or insufficient permissions") ->
                 UserErrorCategory.PERMISSION_DENIED
-            combined.contains("unauthenticated") || combined.contains("auth token") ->
-                UserErrorCategory.SESSION_EXPIRED
+            combined.contains("title is required") ||
+                combined.contains("invalid") && combined.contains("date") ||
+                combined.contains("yyyy-mm-dd") ||
+                combined.contains("no days to schedule") ->
+                UserErrorCategory.VALIDATION
             combined.contains("app check") ||
                 combined.contains("403") ||
                 combined.contains("401") ||
@@ -119,6 +134,7 @@ object UserFacingErrorMapper {
         return when (classify(error)) {
             UserErrorCategory.PERMISSION_DENIED -> messages.permissionDenied
             UserErrorCategory.SESSION_EXPIRED -> messages.sessionExpired
+            UserErrorCategory.VALIDATION -> messages.validationError.takeIf { it.isNotBlank() } ?: sanitizeFallback(fallback)
             UserErrorCategory.NETWORK_UNAVAILABLE -> messages.networkUnavailable
             UserErrorCategory.TIMEOUT -> messages.timeout
             UserErrorCategory.SERVICE_BUSY -> messages.serviceBusy

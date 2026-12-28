@@ -504,20 +504,22 @@ class PostPilotViewModel(
     }
 
     fun createCalendarPost(input: CalendarPostInput, onSuccess: () -> Unit = {}) {
+        if (_isBusy.value) return
         viewModelScope.launch {
             _isBusy.value = true
-            repository.createCalendarPost(input)
-                .onSuccess {
-                    if (input.linkedContentId != null) {
-                        repository.updateGeneratedContentStatus(input.linkedContentId, ContentStatus.PLANNED)
+            try {
+                // Repository performs an atomic batch when linkedContentId is present.
+                repository.createCalendarPost(input)
+                    .onSuccess {
+                        _actionMessage.value = strings.msgDraftScheduledFmt.format(input.plannedDate)
+                        onSuccess()
                     }
-                    _actionMessage.value = strings.msgDraftScheduledFmt.format(input.plannedDate)
-                    onSuccess()
-                }
-                .onFailure { error ->
-                    _actionMessage.value = friendlyError(error, strings.errScheduleDraft, "createCalendarPost")
-                }
-            _isBusy.value = false
+                    .onFailure { error ->
+                        _actionMessage.value = friendlyError(error, strings.errScheduleDraft, "createCalendarPost")
+                    }
+            } finally {
+                _isBusy.value = false
+            }
         }
     }
 
@@ -574,6 +576,7 @@ class PostPilotViewModel(
         startDateIso: String,
         onSuccess: (Int) -> Unit = {}
     ) {
+        if (_isBusy.value) return
         if (!CalendarDateUtils.isValidIsoDate(startDateIso)) {
             _actionMessage.value = strings.errInvalidDate
             return
@@ -585,15 +588,18 @@ class PostPilotViewModel(
         }
         viewModelScope.launch {
             _isBusy.value = true
-            repository.createCalendarPostsBatch(inputs)
-                .onSuccess { count ->
-                    _actionMessage.value = strings.msgCampaignScheduledFmt.format(count, startDateIso)
-                    onSuccess(count)
-                }
-                .onFailure { error ->
-                    _actionMessage.value = friendlyError(error, strings.errScheduleCampaign, "scheduleCampaignToCalendar")
-                }
-            _isBusy.value = false
+            try {
+                repository.createCalendarPostsBatch(inputs)
+                    .onSuccess { count ->
+                        _actionMessage.value = strings.msgCampaignScheduledFmt.format(count, startDateIso)
+                        onSuccess(count)
+                    }
+                    .onFailure { error ->
+                        _actionMessage.value = friendlyError(error, strings.errScheduleCampaign, "scheduleCampaignToCalendar")
+                    }
+            } finally {
+                _isBusy.value = false
+            }
         }
     }
 
@@ -670,7 +676,8 @@ class PostPilotViewModel(
                 networkUnavailable = strings.errNetworkUnavailable,
                 timeout = strings.errRequestTimedOut,
                 serviceBusy = strings.errServiceBusy,
-                serviceUnavailable = strings.errServiceUnavailable
+                serviceUnavailable = strings.errServiceUnavailable,
+                validationError = strings.errInvalidInput
             ),
             fallback = fallback,
             logTag = "PostPilotVM",

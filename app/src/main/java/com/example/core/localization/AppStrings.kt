@@ -190,7 +190,8 @@ data class AppStrings(
     val errNetworkUnavailable: String,
     val errRequestTimedOut: String,
     val errServiceBusy: String,
-    val errServiceUnavailable: String
+    val errServiceUnavailable: String,
+    val errInvalidInput: String
 )
 
 val LocalAppStrings = staticCompositionLocalOf { englishStrings }
@@ -367,12 +368,13 @@ val englishStrings = AppStrings(
     brandPrimaryColorLabel = "Primary color",
     brandSecondaryColorLabel = "Secondary color",
     clearColorLabel = "Clear",
-    errPermissionDenied = "You don't have permission to save this right now. Please sign in again or contact support.",
+    errPermissionDenied = "This save was rejected by workspace permissions. Please try again later or contact support if the issue continues.",
     errSessionExpired = "Your session has expired. Please sign in again to continue.",
     errNetworkUnavailable = "No internet connection. Check your connection and try again.",
     errRequestTimedOut = "This request took too long. Check your connection and try again.",
     errServiceBusy = "The service is busy right now. Please wait a moment and try again.",
-    errServiceUnavailable = "This service is temporarily unavailable. Please try again shortly."
+    errServiceUnavailable = "This service is temporarily unavailable. Please try again shortly.",
+    errInvalidInput = "Please check the entered details and try again."
 )
 
 val frenchStrings = AppStrings(
@@ -540,12 +542,13 @@ val frenchStrings = AppStrings(
     brandPrimaryColorLabel = "Couleur principale",
     brandSecondaryColorLabel = "Couleur secondaire",
     clearColorLabel = "Effacer",
-    errPermissionDenied = "Vous n'avez pas l'autorisation d'enregistrer cet élément pour le moment. Reconnectez-vous ou contactez l'assistance.",
+    errPermissionDenied = "Cet enregistrement a été refusé par les autorisations de l'espace de travail. Réessayez plus tard ou contactez l'assistance si le problème persiste.",
     errSessionExpired = "Votre session a expiré. Veuillez vous reconnecter pour continuer.",
     errNetworkUnavailable = "Pas de connexion Internet. Vérifiez votre réseau et réessayez.",
     errRequestTimedOut = "La requête a pris trop de temps. Vérifiez votre connexion et réessayez.",
     errServiceBusy = "Le service est momentanément sollicité. Patientez un instant puis réessayez.",
-    errServiceUnavailable = "Ce service est temporairement indisponible. Veuillez réessayer bientôt."
+    errServiceUnavailable = "Ce service est temporairement indisponible. Veuillez réessayer bientôt.",
+    errInvalidInput = "Veuillez vérifier les informations saisies et réessayer."
 )
 
 val spanishStrings = AppStrings(
@@ -713,12 +716,13 @@ val spanishStrings = AppStrings(
     brandPrimaryColorLabel = "Color principal",
     brandSecondaryColorLabel = "Color secundario",
     clearColorLabel = "Limpiar",
-    errPermissionDenied = "No tienes permiso para guardar esto ahora. Inicia sesión de nuevo o contacta con soporte.",
+    errPermissionDenied = "Este guardado fue rechazado por los permisos del espacio de trabajo. Inténtalo más tarde o contacta con soporte si continúa.",
     errSessionExpired = "Tu sesión ha caducado. Inicia sesión de nuevo para continuar.",
     errNetworkUnavailable = "Sin conexión a Internet. Revisa tu conexión e inténtalo de nuevo.",
     errRequestTimedOut = "La solicitud tardó demasiado. Revisa tu conexión e inténtalo de nuevo.",
     errServiceBusy = "El servicio está ocupado ahora mismo. Espera un momento e inténtalo de nuevo.",
-    errServiceUnavailable = "Este servicio no está disponible temporalmente. Inténtalo de nuevo en breve."
+    errServiceUnavailable = "Este servicio no está disponible temporalmente. Inténtalo de nuevo en breve.",
+    errInvalidInput = "Revisa los datos introducidos e inténtalo de nuevo."
 )
 
 val arabicStrings = AppStrings(
@@ -886,10 +890,11 @@ val arabicStrings = AppStrings(
     brandPrimaryColorLabel = "اللون الأساسي",
     brandSecondaryColorLabel = "اللون الثانوي",
     clearColorLabel = "مسح",
-    errPermissionDenied = "ليست لديك صلاحية لحفظ هذا حالياً. يرجى تسجيل الدخول مجدداً أو التواصل مع الدعم.",
+    errPermissionDenied = "تم رفض الحفظ بسبب صلاحيات مساحة العمل. يرجى المحاولة لاحقاً أو التواصل مع الدعم إذا استمرت المشكلة.",
     errSessionExpired = "انتهت صلاحية جلستك. يرجى تسجيل الدخول مجدداً للمتابعة.",
-    errNetworkUnavailable = "لا يوجد اتصال بالإنترنت. تحقق من الاتصال وحاول مجدداً.",
+    errNetworkUnavailable = "لا يوجد اتصال بالإنترنت. تحقق من اتصالك وحاول مجدداً.",
     errRequestTimedOut = "استغرق الطلب وقتاً طويلاً. تحقق من اتصالك وحاول مجدداً.",
     errServiceBusy = "الخدمة مزدحمة حالياً. انتظر لحظة وحاول مجدداً.",
-    errServiceUnavailable = "هذه الخدمة غير متوفرة مؤقتاً. يرجى المحاولة بعد قليل."
+    errServiceUnavailable = "هذه الخدمة غير متوفرة مؤقتاً. يرجى المحاولة بعد قليل.",
+    errInvalidInput = "يرجى التحقق من البيانات المدخلة والمحاولة مجدداً."
 )

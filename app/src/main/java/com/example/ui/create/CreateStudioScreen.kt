@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -93,7 +94,8 @@ fun CreateStudioScreen(
                 CreateStudioViewModel(
                     aiService = aiService,
                     repository = repo,
-                    initialStrings = studioStrings
+                    initialStrings = studioStrings,
+                    savedStateHandle = createSavedStateHandle()
                 )
             }
         }
@@ -106,6 +108,8 @@ fun CreateStudioScreen(
     val selectedMode by studioViewModel.selectedMode.collectAsStateWithLifecycle()
     val postState by studioViewModel.postState.collectAsStateWithLifecycle()
     val photoState by studioViewModel.photoState.collectAsStateWithLifecycle()
+    val selectedPhoto by studioViewModel.selectedPhoto.collectAsStateWithLifecycle()
+    val photoErrorCanRetry by studioViewModel.photoErrorCanRetry.collectAsStateWithLifecycle()
     val campaignState by studioViewModel.campaignState.collectAsStateWithLifecycle()
     val postAccuracyWarnings by studioViewModel.postAccuracyWarnings.collectAsStateWithLifecycle()
     val photoAccuracyWarnings by studioViewModel.photoAccuracyWarnings.collectAsStateWithLifecycle()
@@ -292,11 +296,16 @@ fun CreateStudioScreen(
                         CreateStudioMode.PHOTO -> PhotoAssistantSection(
                             activeBrand = activeBrand,
                             defaultLocale = selectedLocale,
+                            selectedPhoto = selectedPhoto,
                             photoState = photoState,
+                            photoErrorCanRetry = photoErrorCanRetry,
                             accuracyWarnings = photoAccuracyWarnings,
                             generationVersion = photoGenerationVersion,
-                            onAnalyze = { ctx, uri, note, lang ->
-                                studioViewModel.analyzePhoto(ctx, uri, note, lang, activeBrand)
+                            onRestorePhoto = { ctx -> studioViewModel.restorePhotoIfNeeded(ctx) },
+                            onPhotoSelected = { ctx, uri -> studioViewModel.onPhotoSelected(ctx, uri) },
+                            onClearPhoto = { ctx -> studioViewModel.clearSelectedPhoto(ctx) },
+                            onAnalyze = { ctx, note, lang ->
+                                studioViewModel.analyzeSelectedPhoto(ctx, note, lang, activeBrand)
                             },
                             onCopyToast = onShowMessage,
                             onScrollToResult = scrollToResult

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -61,6 +62,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.core.ai.AccuracyWarningCategory
 import com.example.core.localization.AppLocale
 import com.example.core.localization.LocalStudioStrings
@@ -73,15 +75,21 @@ import com.example.ui.components.IconSquircle
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.PostPilotTheme
 import kotlinx.coroutines.delay
+import java.io.File
 
 @Composable
 fun PhotoAssistantSection(
     activeBrand: BrandProfile?,
     defaultLocale: AppLocale,
+    selectedPhoto: SelectedPhotoState,
     photoState: UiState<PhotoAnalysisResult?>,
+    photoErrorCanRetry: Boolean = true,
     accuracyWarnings: List<AccuracyWarningCategory> = emptyList(),
     generationVersion: Int = 0,
-    onAnalyze: (Context, Uri, String, String) -> Unit,
+    onRestorePhoto: (Context) -> Unit,
+    onPhotoSelected: (Context, Uri) -> Unit,
+    onClearPhoto: (Context) -> Unit,
+    onAnalyze: (Context, String, String) -> Unit,
     onCopyToast: (String) -> Unit,
     onScrollToResult: suspend (targetTopInRoot: Float) -> Unit = {}
 ) {
@@ -92,12 +100,15 @@ fun PhotoAssistantSection(
     val s = LocalStudioStrings.current
     val colors = PostPilotTheme.colors
 
-    var selectedUri by remember { mutableStateOf<Uri?>(null) }
     var contextNote by rememberSaveable { mutableStateOf("") }
     var showMoreOptions by rememberSaveable { mutableStateOf(false) }
     var resultTopInRoot by remember { mutableFloatStateOf(0f) }
     var selectedLanguage by rememberSaveable(activeBrand?.id) {
         mutableStateOf(AppLocale.fromCode(activeBrand?.preferredLanguage ?: defaultLocale.code))
+    }
+
+    LaunchedEffect(Unit) {
+        onRestorePhoto(context)
     }
 
     LaunchedEffect(generationVersion) {
@@ -116,7 +127,7 @@ fun PhotoAssistantSection(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            selectedUri = uri
+            onPhotoSelected(context, uri)
         }
     }
 
@@ -178,9 +189,12 @@ fun PhotoAssistantSection(
                     )
                 }
 
-                // Image preview or dashed pick box
-                val uri = selectedUri
-                if (uri != null) {
+                // Image preview from unaltered app-private cached copy or pick box
+                val cachedPath = selectedPhoto.filePath
+                val cachedFile = remember(cachedPath, selectedPhoto.version) {
+                    cachedPath?.let { File(it) }?.takeIf { it.exists() && it.length() > 0L }
+                }
+                if (cachedFile != null) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -189,8 +203,16 @@ fun PhotoAssistantSection(
                             .background(colors.background)
                             .border(1.dp, colors.border, RoundedCornerShape(16.dp))
                     ) {
+                        val imageRequest = remember(cachedFile.absolutePath, selectedPhoto.version) {
+                            ImageRequest.Builder(context)
+                                .data(cachedFile)
+                                .memoryCacheKey("${cachedFile.name}_${selectedPhoto.version}")
+                                .diskCacheKey("${cachedFile.name}_${selectedPhoto.version}")
+                                .crossfade(true)
+                                .build()
+                        }
                         AsyncImage(
-                            model = uri,
+                            model = imageRequest,
                             contentDescription = s.photoContentDesc,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
@@ -206,24 +228,44 @@ fun PhotoAssistantSection(
                                 .padding(10.dp)
                         )
                     }
-                    OutlinedButton(
-                        onClick = {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, colors.borderStrong),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary),
-                        modifier = Modifier.testTag("change_photo_button")
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AddPhotoAlternate,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(s.changePhoto)
+                        OutlinedButton(
+                            onClick = {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, colors.borderStrong),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary),
+                            modifier = Modifier.testTag("change_photo_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AddPhotoAlternate,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(s.changePhoto)
+                        }
+                        OutlinedButton(
+                            onClick = { onClearPhoto(context) },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, colors.border),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textSecondary),
+                            modifier = Modifier.testTag("remove_photo_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(s.removePhotoLabel)
+                        }
                     }
                 } else {
                     Box(
@@ -297,16 +339,20 @@ fun PhotoAssistantSection(
                     )
                 }
 
+                val canAnalyze = selectedPhoto.hasPhoto &&
+                    !selectedPhoto.isCopying &&
+                    photoState !is UiState.Loading
+
                 GradientPrimaryButton(
-                    text = if (photoState is UiState.Loading) s.analyzing else s.analyzePhoto,
+                    text = if (photoState is UiState.Loading || selectedPhoto.isCopying) s.analyzing else s.analyzePhoto,
                     leadingIcon = Icons.Rounded.AutoAwesome,
-                    enabled = uri != null && photoState !is UiState.Loading,
-                    isLoading = photoState is UiState.Loading,
+                    enabled = canAnalyze,
+                    isLoading = photoState is UiState.Loading || selectedPhoto.isCopying,
                     onClick = {
-                        if (uri != null) {
+                        if (selectedPhoto.hasPhoto) {
                             focusManager.clearFocus(force = true)
                             keyboardController?.hide()
-                            onAnalyze(context, uri, contextNote, selectedLanguage.code)
+                            onAnalyze(context, contextNote, selectedLanguage.code)
                         }
                     },
                     modifier = Modifier
@@ -328,9 +374,12 @@ fun PhotoAssistantSection(
                 StudioErrorCard(
                     message = photoState.message,
                     onRetry = {
-                        val uri = selectedUri
-                        if (uri != null) {
-                            onAnalyze(context, uri, contextNote, selectedLanguage.code)
+                        if (photoErrorCanRetry && selectedPhoto.hasPhoto) {
+                            onAnalyze(context, contextNote, selectedLanguage.code)
+                        } else {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
                         }
                     }
                 )
