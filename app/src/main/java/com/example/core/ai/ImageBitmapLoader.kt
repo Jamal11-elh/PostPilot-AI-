@@ -64,7 +64,7 @@ object ImageBitmapLoader {
                         "Invalid dimensions for ${format.name} image."
                     )
                 )
-            return@withContext orientAndScaleBitmap(decodedFallback, readExifRotationDegrees(file))
+            return@withContext orientAndScaleBitmap(decodedFallback, rotationDegrees = 0f)
         }
 
         val rotationDegrees = readExifRotationDegrees(file)
@@ -89,8 +89,10 @@ object ImageBitmapLoader {
             }
         }
 
+        var decodedByImageDecoder = false
         if (decoded == null) {
             decoded = tryDecodeWithImageDecoder(file)
+            decodedByImageDecoder = decoded != null
         }
 
         val bitmap = decoded
@@ -98,7 +100,7 @@ object ImageBitmapLoader {
                 PhotoImageException(PhotoImageStage.DECODE_FAILED, "Unable to decode ${format.name} image.", lastError)
             )
 
-        orientAndScaleBitmap(bitmap, rotationDegrees)
+        orientAndScaleBitmap(bitmap, if (decodedByImageDecoder) 0f else rotationDegrees)
     }
 
     /**

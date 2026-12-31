@@ -169,4 +169,84 @@ class PhaseASchedulingUnitTest {
             )
         }
     }
+
+    @Test
+    fun buildCalendarCreatePayload_matchesFirestoreCreateRuleKeys() {
+        val requiredCreateKeys = setOf(
+            "userId", "title", "caption", "platform", "plannedDate", "status", "createdAt", "updatedAt"
+        )
+        val allowedCreateKeys = requiredCreateKeys + setOf("brandId", "linkedContentId", "linkedCampaignId")
+        val ts = FieldValue.serverTimestamp()
+
+        val minimal = PostPilotRepository.buildCalendarCreatePayload(
+            userId = "uid_123",
+            brandId = null,
+            title = "Launch Post",
+            caption = "Hello world",
+            platform = "instagram",
+            plannedDate = "2027-02-01",
+            status = "planned",
+            linkedContentId = null,
+            linkedCampaignId = null,
+            createdAt = ts,
+            updatedAt = ts
+        )
+        assertTrue(minimal.keys.containsAll(requiredCreateKeys))
+        assertTrue(allowedCreateKeys.containsAll(minimal.keys))
+        assertFalse(minimal.containsKey("brandId"))
+        assertFalse(minimal.containsKey("linkedContentId"))
+        assertFalse(minimal.containsKey("linkedCampaignId"))
+
+        val full = PostPilotRepository.buildCalendarCreatePayload(
+            userId = "uid_123",
+            brandId = "brand_1",
+            title = "Launch Post",
+            caption = "Hello world",
+            platform = "linkedin",
+            plannedDate = "2027-02-01",
+            status = "planned",
+            linkedContentId = "content_1",
+            linkedCampaignId = "campaign_1",
+            createdAt = ts,
+            updatedAt = ts
+        )
+        assertTrue(full.keys.containsAll(requiredCreateKeys))
+        assertTrue(allowedCreateKeys.containsAll(full.keys))
+        assertEquals("brand_1", full["brandId"])
+        assertEquals("content_1", full["linkedContentId"])
+        assertEquals("campaign_1", full["linkedCampaignId"])
+    }
+
+    @Test
+    fun buildCalendarRetryUpdatePayload_excludesImmutableFieldsAndMatchesUpdateRuleKeys() {
+        val allowedUpdateKeys = setOf(
+            "brandId", "title", "caption", "platform", "plannedDate",
+            "status", "linkedContentId", "linkedCampaignId", "updatedAt"
+        )
+        val ts = FieldValue.serverTimestamp()
+
+        val retryPayload = PostPilotRepository.buildCalendarRetryUpdatePayload(
+            brandId = null,
+            title = "Launch Post",
+            caption = "Updated caption on retry",
+            platform = "instagram",
+            plannedDate = "2027-02-02",
+            status = "planned",
+            linkedContentId = "content_1",
+            linkedCampaignId = null,
+            updatedAt = ts
+        )
+
+        assertFalse("Retry update must NEVER include createdAt", retryPayload.containsKey("createdAt"))
+        assertFalse("Retry update must NEVER include userId", retryPayload.containsKey("userId"))
+        assertTrue("Retry update must include updatedAt", retryPayload.containsKey("updatedAt"))
+        assertTrue(
+            "Retry update keys must stay within firestore.rules affectedKeys().hasOnly",
+            allowedUpdateKeys.containsAll(retryPayload.keys)
+        )
+        assertEquals(allowedUpdateKeys, retryPayload.keys)
+        assertEquals(null, retryPayload["brandId"])
+        assertEquals("content_1", retryPayload["linkedContentId"])
+        assertEquals(null, retryPayload["linkedCampaignId"])
+    }
 }

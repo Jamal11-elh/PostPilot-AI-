@@ -765,15 +765,19 @@ class PostPilotRepository(
         var path = "users/unauthenticated/calendarPosts"
         var targetUid: String? = null
         var payloadSchema: Map<String, String> = emptyMap()
+        var operationType = if (input.linkedContentId != null) OperationType.WRITE else OperationType.CREATE
         return try {
             val uid = requireUserId()
             targetUid = uid
             val safeTitle = input.title.trim().take(160)
             require(safeTitle.isNotEmpty()) { "Title is required" }
+            val safeCaption = input.caption.trim().take(4000)
             val safeDate = input.plannedDate.trim()
             require(CalendarDateUtils.isValidIsoDate(safeDate)) { "Date must use YYYY-MM-DD format" }
             val safePlatform = input.platform.key.lowercase(Locale.US)
                 .takeIf { it in ALLOWED_PLATFORMS } ?: SocialPlatform.INSTAGRAM.key
+            val safeStatus = input.status.key.lowercase(Locale.US)
+                .takeIf { it in ALLOWED_CONTENT_STATUSES } ?: ContentStatus.PLANNED.key
             val safeBrandId = input.brandId?.takeIf { it.matches(VALID_ID_REGEX) }
             val safeLinkedContent = input.linkedContentId?.takeIf { it.matches(VALID_ID_REGEX) }
             val safeLinkedCampaign = input.linkedCampaignId?.takeIf { it.matches(VALID_ID_REGEX) }
@@ -783,28 +787,84 @@ class PostPilotRepository(
 
             val colRef = userDoc(uid).collection("calendarPosts")
             val docRef = if (safePendingId != null) colRef.document(safePendingId) else colRef.document()
+            val contentRef = safeLinkedContent?.let {
+                userDoc(uid).collection("generatedContent").document(it)
+            }
             path = docRef.path
-            val payload = mapOf(
-                "userId" to uid,
-                "brandId" to safeBrandId,
-                "title" to safeTitle,
-                "caption" to input.caption.trim().take(4000),
-                "platform" to safePlatform,
-                "plannedDate" to safeDate,
-                "status" to input.status.key,
-                "linkedContentId" to safeLinkedContent,
-                "linkedCampaignId" to safeLinkedCampaign,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            ).filterValues { it != null }
-            payloadSchema = buildPayloadSchemaSummary(payload)
 
-            if (safeLinkedContent != null) {
-                // Atomic batch: create the planned calendar post and mark the linked Library
-                // draft as "planned" together so neither commits without the other.
-                val contentRef = userDoc(uid).collection("generatedContent").document(safeLinkedContent)
+            val createPayload = buildCalendarCreatePayload(
+                userId = uid,
+                brandId = safeBrandId,
+                title = safeTitle,
+                caption = safeCaption,
+                platform = safePlatform,
+                plannedDate = safeDate,
+                status = safeStatus,
+                linkedContentId = safeLinkedContent,
+                linkedCampaignId = safeLinkedCampaign,
+                createdAt = FieldValue.serverTimestamp(),
+                updatedAt = FieldValue.serverTimestamp()
+            )
+            payloadSchema = buildPayloadSchemaSummary(createPayload)
+
+            if (safePendingId != null) {
+                // Idempotent transaction for retries after an uncertain write acknowledgement:
+                // reads must execute before any writes. If the document already exists on the
+                // server, update only rule-allowed mutable fields so createdAt and userId stay
+                // untouched and firestore.rules allow update passes.
+                val retryUpdatePayload = buildCalendarRetryUpdatePayload(
+                    brandId = safeBrandId,
+                    title = safeTitle,
+                    caption = safeCaption,
+                    platform = safePlatform,
+                    plannedDate = safeDate,
+                    status = safeStatus,
+                    linkedContentId = safeLinkedContent,
+                    linkedCampaignId = safeLinkedCampaign,
+                    updatedAt = FieldValue.serverTimestamp()
+                )
+                db.runTransaction { tx ->
+                    val existingPost = tx.get(docRef)
+                    val contentSnap = contentRef?.let { tx.get(it) }
+
+                    if (existingPost.exists()) {
+                        val existingOwner = existingPost.getString("userId")
+                        if (existingOwner != null && existingOwner != uid) {
+                            throw SecurityException("Calendar post belongs to a different user.")
+                        }
+                        operationType = OperationType.UPDATE
+                        payloadSchema = buildPayloadSchemaSummary(retryUpdatePayload)
+                        tx.update(docRef, retryUpdatePayload)
+                    } else {
+                        operationType = if (contentRef != null) OperationType.WRITE else OperationType.CREATE
+                        payloadSchema = buildPayloadSchemaSummary(createPayload)
+                        tx.set(docRef, createPayload)
+                    }
+
+                    if (contentRef != null) {
+                        if (contentSnap == null || !contentSnap.exists()) {
+                            throw IllegalStateException("Linked Library draft no longer exists.")
+                        }
+                        val contentOwner = contentSnap.getString("userId")
+                        if (contentOwner != null && contentOwner != uid) {
+                            throw SecurityException("Linked Library draft belongs to a different user.")
+                        }
+                        if (contentSnap.getString("status") != ContentStatus.PLANNED.key) {
+                            tx.update(
+                                contentRef,
+                                mapOf(
+                                    "status" to ContentStatus.PLANNED.key,
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            )
+                        }
+                    }
+                    null
+                }.await()
+            } else if (contentRef != null) {
+                // Atomic batch for freshly generated document IDs paired with a linked Library draft.
                 val batch = db.batch()
-                batch.set(docRef, payload)
+                batch.set(docRef, createPayload)
                 batch.update(
                     contentRef,
                     mapOf(
@@ -814,7 +874,7 @@ class PostPilotRepository(
                 )
                 batch.commit().await()
             } else {
-                docRef.set(payload).await()
+                docRef.set(createPayload).await()
             }
             Result.success(docRef.id)
         } catch (e: CancellationException) {
@@ -822,7 +882,7 @@ class PostPilotRepository(
         } catch (e: Exception) {
             handleFirestoreError(
                 exception = e,
-                operationType = if (input.linkedContentId != null) OperationType.WRITE else OperationType.CREATE,
+                operationType = operationType,
                 path = path,
                 targetUid = targetUid,
                 payloadSchema = payloadSchema
@@ -1020,5 +1080,61 @@ class PostPilotRepository(
          */
         fun generatePendingPostId(): String =
             "plan_${java.util.UUID.randomUUID().toString().replace("-", "").take(24)}"
+
+        /**
+         * Builds the Firestore payload for creating a new `calendarPosts/{postId}` document.
+         * Optional nullable IDs are omitted on initial create to keep documents compact.
+         */
+        fun buildCalendarCreatePayload(
+            userId: String,
+            brandId: String?,
+            title: String,
+            caption: String,
+            platform: String,
+            plannedDate: String,
+            status: String,
+            linkedContentId: String?,
+            linkedCampaignId: String?,
+            createdAt: Any,
+            updatedAt: Any
+        ): Map<String, Any> = buildMap {
+            put("userId", userId)
+            if (brandId != null) put("brandId", brandId)
+            put("title", title)
+            put("caption", caption)
+            put("platform", platform)
+            put("plannedDate", plannedDate)
+            put("status", status)
+            if (linkedContentId != null) put("linkedContentId", linkedContentId)
+            if (linkedCampaignId != null) put("linkedCampaignId", linkedCampaignId)
+            put("createdAt", createdAt)
+            put("updatedAt", updatedAt)
+        }
+
+        /**
+         * Builds the Firestore update payload used when retrying an existing `pendingPostId`.
+         * Strictly omits immutable `createdAt` and `userId` so `firestore.rules` allow update passes.
+         */
+        fun buildCalendarRetryUpdatePayload(
+            brandId: String?,
+            title: String,
+            caption: String,
+            platform: String,
+            plannedDate: String,
+            status: String,
+            linkedContentId: String?,
+            linkedCampaignId: String?,
+            updatedAt: Any
+        ): Map<String, Any?> = linkedMapOf(
+            "brandId" to brandId,
+            "title" to title,
+            "caption" to caption,
+            "platform" to platform,
+            "plannedDate" to plannedDate,
+            "status" to status,
+            "linkedContentId" to linkedContentId,
+            "linkedCampaignId" to linkedCampaignId,
+            "updatedAt" to updatedAt
+        )
     }
 }

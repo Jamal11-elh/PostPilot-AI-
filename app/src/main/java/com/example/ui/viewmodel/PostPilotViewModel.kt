@@ -508,7 +508,8 @@ class PostPilotViewModel(
         viewModelScope.launch {
             _isBusy.value = true
             try {
-                // Repository performs an atomic batch when linkedContentId is present.
+                // Repository uses an idempotent transaction when pendingPostId is present
+                // (preserving createdAt on retry) and an atomic batch for linked drafts.
                 repository.createCalendarPost(input)
                     .onSuccess {
                         _actionMessage.value = strings.msgDraftScheduledFmt.format(input.plannedDate)
